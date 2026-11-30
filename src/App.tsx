@@ -44,6 +44,7 @@ function InputRoute({kind}:{kind:'input_1'|'input_2'}) {
   const [input2Rows,setInput2Rows]=useState<Input2Row[]>([]);
   useEffect(() => onSnapshot(
     collection(db,kind),
+    { includeMetadataChanges: true },
     s => {
       const loaded = s.docs.map(d => ({ ...d.data(), id: d.id } as Input1Row | Input2Row));
       setRows(mergePendingSync(kind, loaded, !s.metadata.fromCache));
@@ -67,7 +68,7 @@ function InputRoute({kind}:{kind:'input_1'|'input_2'}) {
       const pending = getPendingSync('input_2');
       if (pending) setInput2Rows(pending.rows as Input2Row[]);
     }
-    return onSnapshot(collection(db,'input_2'),s=>{
+    return onSnapshot(collection(db,'input_2'),{ includeMetadataChanges: true },s=>{
       const serverRows = s.docs.map(d=>({...d.data(),id:d.id} as Input2Row));
       setInput2Rows(mergeWithSessionDraft(serverRows, !s.metadata.fromCache));
     },e=>toast.error('Gagal memuat daftar Nomor SPM: '+e.message));
