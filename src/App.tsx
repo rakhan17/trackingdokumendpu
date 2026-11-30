@@ -42,7 +42,14 @@ function DashboardRoute() {
 function InputRoute({kind}:{kind:'input_1'|'input_2'}) {
   const [rows,setRows]=useState<(Input1Row|Input2Row)[]>([]);
   const [input2Rows,setInput2Rows]=useState<Input2Row[]>([]);
-  useEffect(() => onSnapshot(collection(db,kind),s=>setRows(s.docs.map(d=>({...d.data(),id:d.id} as Input1Row|Input2Row))),e=>toast.error('Firestore: '+e.message)),[kind]);
+  useEffect(() => onSnapshot(
+    collection(db,kind),
+    s => {
+      const loaded = s.docs.map(d => ({ ...d.data(), id: d.id } as Input1Row | Input2Row));
+      setRows(loaded);
+    },
+    e => toast.error(`Gagal menarik data ${kind === 'input_1' ? 'Input 1' : 'Input 2'} dari Firebase: ${e.message}`)
+  ),[kind]);
   useEffect(() => {
     if (kind !== 'input_1') return;
     const mergeWithSessionDraft = (serverRows: Input2Row[]) => {
