@@ -17,7 +17,7 @@ Aplikasi tracking dokumen keuangan DPU berbasis React, TypeScript, Vite, Tailwin
 3. Salin `.env.example` menjadi `.env.local`. Konfigurasi Web App Firebase project `trackingdokumenpu` sudah dicantumkan; jangan pernah menambahkan service-account private key ke frontend.
 4. Jalankan `npm run dev`.
 
-Buat akun pengguna secara manual di Firebase Console > Authentication > Users > Add user. Username dipetakan secara internal menjadi `<username>@trackingdokumenpu.firebaseapp.com`. Contoh akun yang diminta: username `keudpu2026` dan password `keudpu2026`, sehingga email internal Firebase yang harus dibuat adalah `keudpu2026@trackingdokumenpu.firebaseapp.com`. Tidak ada fitur sign-up publik.
+Buat akun pengguna secara manual di Firebase Console > Authentication > Users > Add user. Aplikasi menerima username dan memetakannya secara internal menjadi `<username>@trackingdokumenpu.firebaseapp.com`. Gunakan akun dan password unik yang dibuat administrator. Jangan menyimpan password pengguna di repository atau dokumentasi. Tidak ada fitur sign-up publik.
 
 ## Firebase
 Aktifkan Authentication > Email/Password dan Firestore. Jangan gunakan Firestore Test Mode untuk data nyata. Terapkan rules dari `firestore.rules` sebelum memasukkan data keuangan.
