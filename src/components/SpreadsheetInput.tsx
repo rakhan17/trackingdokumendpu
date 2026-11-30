@@ -299,7 +299,9 @@ export function SpreadsheetInput({ kind, rows, input2Rows=[], onRowsChange, onAc
     if(changed) {
       liveRowsRef.current=next;
       lastLocalSignature.current=JSON.stringify(next);
-      setRenderRows(next);
+      // Do not rebuild/update FortuneSheet from inside its own paste callback.
+      // The parent draft state will flow back through `rows` and update the
+      // workbook once the paste transaction has completed.
       onRowsChange(next);
     }
   },[columns,dataStart,input2Rows,isOne,onRowsChange]);
