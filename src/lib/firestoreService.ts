@@ -5,20 +5,25 @@ import type { Input1Row, Input2Row } from '../types';
 type Row = Input1Row | Input2Row;
 const col = (name: 'input_1' | 'input_2') => collection(db, name);
 
+export function sortRowsByNo<T extends { no?: string | number | null }>(rows: T[]): T[] {
+  return [...rows].sort((a, b) => {
+    const aNo = String(a.no ?? '').trim();
+    const bNo = String(b.no ?? '').trim();
+    if (!aNo && !bNo) return 0;
+    if (!aNo) return 1;
+    if (!bNo) return -1;
+    return aNo.localeCompare(bNo, 'id', { numeric: true, sensitivity: 'base' });
+  });
+}
+
 export function subscribeRows<T extends Row>(name: 'input_1' | 'input_2', onRows: (rows: T[]) => void, onError?: (error: Error) => void): Unsubscribe {
   return onSnapshot(col(name), snapshot => {
     const rows = snapshot.docs.map(item => ({ ...item.data(), id: item.id } as T));
-    // Sort by the visible row number, not Firestore's document-ID order.
-    // Rows with a missing/blank "no" were previously converted to "" and
-    // therefore floated to the top, making incomplete records appear first.
-    rows.sort((a, b) => {
-      const aNo = String(a.no ?? '').trim();
-      const bNo = String(b.no ?? '').trim();
-      if (!aNo && !bNo) return 0;
-      if (!aNo) return 1;
-      if (!bNo) return -1;
-      return aNo.localeCompare(bNo, 'id', { numeric: true, sensitivity: 'base' });
-    });
+    const sortedRows = sortRowsByNo(rows);
+    onRows(sortedRows);
+  }, error => onError?.(error));
+}
+/*REMOVE_OLD*/
     onRows(rows);
   }, error => onError?.(error));
 }
