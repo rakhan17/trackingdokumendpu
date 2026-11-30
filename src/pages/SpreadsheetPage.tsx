@@ -4,7 +4,7 @@ import { toast } from 'sonner';
 import { SpreadsheetInput } from '../components/SpreadsheetInput';
 import type { Input1Row, Input2Row } from '../types';
 import { INPUT1_COLUMNS, INPUT2_COLUMNS } from '../types';
-import { createRowId, saveChangesBatch } from '../lib/firestoreService';
+import { createRowId, saveChangesBatch, sortRowsByNo } from '../lib/firestoreService';
 import { clearSessionDraft, getSessionDraft, setSessionDraft, setPendingSync, setSessionRows, type DraftRow } from '../lib/sessionDrafts';
 import { firebaseApp } from '../firebase';
 
@@ -20,7 +20,7 @@ export default function SpreadsheetPage({ kind, rows, input2Rows = [], isLoading
   const isOne = kind === 'input_1';
   const columns = isOne ? INPUT1_COLUMNS : INPUT2_COLUMNS;
   const initialDraft = useRef(getSessionDraft(kind));
-  const [draftRows, setDraftRows] = useState<Row[]>(() => (initialDraft.current?.rows as Row[] | undefined) ?? rows);
+  const [draftRows, setDraftRows] = useState<Row[]>(() => sortRowsByNo((initialDraft.current?.rows as Row[] | undefined) ?? rows));
   const [deletedIds, setDeletedIds] = useState<string[]>(() => initialDraft.current?.deletedIds ?? []);
   const [dirty, setDirty] = useState(() => initialDraft.current?.dirty ?? false);
   const [saving, setSaving] = useState(false);
@@ -31,7 +31,7 @@ export default function SpreadsheetPage({ kind, rows, input2Rows = [], isLoading
   const [spmSearch, setSpmSearch] = useState('');
   const insertValueRef = useRef<((value: string) => void) | null>(null);
   const insertWrapRef = useRef<HTMLDivElement | null>(null);
-  const baseRowsRef = useRef<Row[]>(rows);
+  const baseRowsRef = useRef<Row[]>(sortRowsByNo(rows));
   const draftRowsRef = useRef<Row[]>(draftRows);
   const deletedIdsRef = useRef<string[]>(deletedIds);
   const dirtyRef = useRef(dirty);
@@ -53,20 +53,21 @@ export default function SpreadsheetPage({ kind, rows, input2Rows = [], isLoading
     // Firestore is the durable source after refresh. Merge its rows with the
     // local unsaved draft instead of letting a dirty session draft hide rows
     // that were already committed to Firebase.
-    baseRowsRef.current = rows;
+    const orderedRows = sortRowsByNo(rows);
+    baseRowsRef.current = orderedRows;
     if (saving) return;
 
     if (!dirtyRef.current) {
-      draftRowsRef.current = rows;
-      setDraftRows(rows);
+      draftRowsRef.current = orderedRows;
+      setDraftRows(orderedRows);
       return;
     }
 
     const deleted = new Set(deletedIdsRef.current);
     const merged = new Map<string, Row>();
-    rows.forEach(row => { if (!deleted.has(row.id)) merged.set(row.id, row); });
+    orderedRows.forEach(row => { if (!deleted.has(row.id)) merged.set(row.id, row); });
     draftRowsRef.current.forEach(row => { if (!deleted.has(row.id)) merged.set(row.id, row); });
-    const mergedRows = [...merged.values()];
+    const mergedRows = sortRowsByNo([...merged.values()]);
     draftRowsRef.current = mergedRows;
     setDraftRows(mergedRows);
     setSessionDraft(kind, {
