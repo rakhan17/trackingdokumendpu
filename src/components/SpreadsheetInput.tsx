@@ -20,14 +20,13 @@ export function SpreadsheetInput({ kind, rows, input2Rows=[], onRowsChange, onAc
   const columns = isOne ? INPUT1_COLUMNS : INPUT2_COLUMNS;
   // All field labels are on worksheet row 1. Data starts on worksheet row 2.
   const dataStart = 1;
-  const baseline = useRef<string[][]>([]);
+  const skipNextSheetSync = useRef(false);
   const mounted = useRef(false);
   const workbookRef = useRef<WorkbookInstance|null>(null);
-  const allowedKeyChange = useRef<string|null>(null);
   const lastLocalSignature = useRef<string|null>(null);
   // Map visible worksheet row indexes to draft array indexes. This lets users
   // type directly into blank spreadsheet rows without pressing Add row first.
-  const worksheetRowToDraftIndex = useRef<Map<number,number>>(new Map());
+  const worksheetRowToRowId = useRef<Map<number,string>>(new Map());
   const [renderRows,setRenderRows] = useState<Row[]>(rows);
   // Keep an immediately updated draft ref. React props can lag behind a burst
   // of spreadsheet callbacks (especially multi-row paste), so callbacks must
@@ -38,11 +37,15 @@ export function SpreadsheetInput({ kind, rows, input2Rows=[], onRowsChange, onAc
 
   useEffect(()=>{
     const signature=JSON.stringify(rows);
+    const isLocalEcho=lastLocalSignature.current===signature;
     liveRowsRef.current=rows;
-    if(lastLocalSignature.current===signature){lastLocalSignature.current=null;return;}
-    worksheetRowToDraftIndex.current.clear();
-    rows.forEach((_row,index)=>worksheetRowToDraftIndex.current.set(dataStart+index,index));
+    worksheetRowToRowId.current.clear();
+    rows.forEach((row,index)=>worksheetRowToRowId.current.set(dataStart+index,row.id));
     setRenderRows(rows);
+    if(isLocalEcho){
+      lastLocalSignature.current=null;
+      skipNextSheetSync.current=true;
+    }
   },[rows,dataStart]);
 
   const sheetData = useMemo(() => {
@@ -73,17 +76,25 @@ export function SpreadsheetInput({ kind, rows, input2Rows=[], onRowsChange, onAc
       });
     }
 
+    const currencyKeys=new Set(['nilai_spp','nilai_spm','nilai_sp2d','nilai_bruto']);
     const dataCells = renderRows.flatMap((row,index) => columns.map((column,c) => {
       const key=String(column.key);
       const raw=(row as any)[key];
+      const isCurrency=currencyKeys.has(key);
+      const numeric=raw==null?'':Number(raw);
       const value=raw==null?'':String(raw);
+      const display=isCurrency&&value!==''&&Number.isFinite(numeric)
+        ? new Intl.NumberFormat('id-ID',{maximumFractionDigits:0}).format(numeric)
+        : value;
       const isDocumentNumber=['nomor_spp','nomor_spm','nomor_sp2d'].includes(key);
       const isPrimaryKey=key==='nomor_spm';
       return {
         r:dataStart+index,c,
         v:{
-          v:value,m:value,
+          v:isCurrency?(value!==''&&Number.isFinite(numeric)?numeric:''):value,
+          m:isCurrency?display:value,
           ...(isDocumentNumber?{ct:{fa:'@',t:'s'}}:{}),
+          ...(isCurrency?{ct:{fa:'#,##0',t:'n'}}:{}),
           ...(isPrimaryKey?{bg:'#FCE7F9',fc:'#581C87'}:{}),
         },
       };
@@ -94,9 +105,10 @@ export function SpreadsheetInput({ kind, rows, input2Rows=[], onRowsChange, onAc
     const textColumns=columns.map((column,index) =>
       ['nomor_spp','nomor_spm','nomor_sp2d'].includes(String(column.key))?index:-1
     ).filter(index=>index>=0);
+    const occupied=new Set(dataCells.map(cell=>String(cell.r)+'|'+String(cell.c)));
     for(let r=dataStart;r<dataStart+formattedRows;r++) {
       for(const c of textColumns) {
-        if(!dataCells.some(cell=>cell.r===r&&cell.c===c)) {
+        if(!occupied.has(String(r)+'|'+String(c))) {
           cells.push({r,c,v:{v:'',m:'',ct:{fa:'@',t:'s'},...(isOne&&columns[c].key==='nomor_spm'?{bg:'#FCE7F9',fc:'#581C87'}:{})}});
         }
       }
@@ -133,6 +145,10 @@ export function SpreadsheetInput({ kind, rows, input2Rows=[], onRowsChange, onAc
   // Local cell edits do not change renderRows, so this won't reset the user's
   // cursor or overwrite an in-progress edit on every keystroke.
   useEffect(() => {
+    if (skipNextSheetSync.current) {
+      skipNextSheetSync.current=false;
+      return;
+    }
     if (!mounted.current || !workbookRef.current) return;
     workbookRef.current.updateSheet(sheetData as any);
   }, [sheetData]);
@@ -142,10 +158,6 @@ export function SpreadsheetInput({ kind, rows, input2Rows=[], onRowsChange, onAc
     return () => { mounted.current=false; };
   },[]);
 
-  useEffect(() => {
-    baseline.current=rows.map(row=>columns.map(column=>String((row as any)[column.key]??'')));
-  },[rows,columns]);
-
   const onSelectionChange = useCallback((_sheetId:string, active:any) => {
     if(!mounted.current)return;
     const current=latestSelection.current;
@@ -154,8 +166,8 @@ export function SpreadsheetInput({ kind, rows, input2Rows=[], onRowsChange, onAc
     const col=active?.column_focus??active?.column?.[0];
     const keyColumn=current.columns.findIndex(column=>column.key==='nomor_spm');
     if(typeof row==='number'&&col===keyColumn&&row>=current.dataStart) {
-      const mappedIndex=worksheetRowToDraftIndex.current.get(row);
-      let target=mappedIndex===undefined?undefined:liveRowsRef.current[mappedIndex];
+      const mappedId=worksheetRowToRowId.current.get(row);
+      let target=mappedId===undefined?undefined:liveRowsRef.current.find(item=>item.id===mappedId);
       // Make an empty Input 1 row when the user selects its primary-key cell,
       // so Insert is available even before using the separate Add row button.
       if(!target) {
@@ -164,13 +176,12 @@ export function SpreadsheetInput({ kind, rows, input2Rows=[], onRowsChange, onAc
         target=newRow;
         const next=[...currentRows,newRow];
         const draftIndex=next.length-1;
-        worksheetRowToDraftIndex.current.set(row,draftIndex);
+        worksheetRowToRowId.current.set(row,newRow.id);
         liveRowsRef.current=next;
         lastLocalSignature.current=JSON.stringify(next);
         current.onRowsChange(next);
       }
       current.onActiveRowChange?.(target.id,(value:string)=>{
-        allowedKeyChange.current=value;
         workbookRef.current?.setCellValue(row,keyColumn,value);
       },true);
     } else {
@@ -198,77 +209,64 @@ export function SpreadsheetInput({ kind, rows, input2Rows=[], onRowsChange, onAc
     const makeEmptyRow=(id:string,no:string):Row=>isOne
       ? {id,no,nomor_spp:'',tanggal_spp:'',nilai_spp:null,nomor_spm:'',tanggal_spm:'',nilai_spm:null,nomor_sp2d:'',tanggal_sp2d:'',nilai_sp2d:null,bulan:''}
       : {id,no,tanggal_spm:'',nomor_spm:'',unit_skpd:'',nama_penerima:'',keterangan:'',jenis_spm:'',nilai_bruto:null,bulan:''};
+    const parseAmount=(raw:unknown):number|null=>{
+      if(typeof raw==='number')return Number.isFinite(raw)?raw:null;
+      let value=String(raw??'').trim().replace(/[^0-9,.-]/g,'');
+      if(!value)return null;
+      if(value.includes(',')) value=value.replace(/\./g,'').replace(',','.');
+      else if((value.match(/\./g)||[]).length>1 || /^-?\d{1,3}\.\d{3}$/.test(value)) value=value.replace(/\./g,'');
+      const parsed=Number(value);
+      return Number.isFinite(parsed)?parsed:null;
+    };
 
     source.forEach((line:any[],rowIndex:number) => {
       if(rowIndex<dataStart||!Array.isArray(line))return;
-      const currentDraftIndex=worksheetRowToDraftIndex.current.get(rowIndex);
-      const currentRow=currentDraftIndex===undefined?undefined:liveRowsRef.current[currentDraftIndex];
+      let rowId=worksheetRowToRowId.current.get(rowIndex);
+      let draftIndex=rowId?next.findIndex(item=>item.id===rowId):-1;
+      let existing=draftIndex>=0?next[draftIndex]:undefined;
       const values=columns.map((column,c)=>{
         const cell=line[c];
-        // FortuneSheet can report a sparse matrix on edits. A missing cell means
-        // "not included in this change", not "erase the existing value".
-        if(cell==null)return currentRow?String((currentRow as any)[String(column.key)]??''):'';
-        if(typeof cell==='object')return String(cell.v??cell.m??'');
-        return String(cell);
+        if(cell==null)return (existing as any)?.[String(column.key)]??'';
+        if(typeof cell==='object')return cell.v!==undefined&&cell.v!==null?cell.v:(cell.m??'');
+        return cell;
       });
-      const hasContent=values.some(value=>value.trim()!=='');
-      let draftIndex=worksheetRowToDraftIndex.current.get(rowIndex);
-
-      // Previously every edit beyond rows.length was discarded here.
-      // FortuneSheet renders empty editable rows, so normal direct entry into
-      // a blank row never reached the draft or Firebase save pipeline.
-      if(draftIndex===undefined){
+      const hasContent=values.some(value=>String(value??'').trim()!=='');
+      if(!existing){
         if(!hasContent)return;
-        const newRow=makeEmptyRow(createRowId(),String(next.length+1));
+        existing=makeEmptyRow(createRowId(),String(next.length+1));
+        rowId=existing.id;
         draftIndex=next.length;
-        next.push(newRow);
-        worksheetRowToDraftIndex.current.set(rowIndex,draftIndex);
+        next.push(existing);
+        worksheetRowToRowId.current.set(rowIndex,rowId);
       }
-
-      const existing=next[draftIndex];
-      if(!existing)return;
-      const previous=baseline.current[draftIndex]??[];
-      if(values.every((value,c)=>value===(previous[c]??'')))return;
-
       const updated:any={...existing};
       columns.forEach((column,c)=>{
         const key=String(column.key);
         const raw=values[c];
-        if(['nilai_spp','nilai_spm','nilai_sp2d','nilai_bruto'].includes(key)){
-          const normalized=raw.replace(/[\sRp.]/g,'').replace(/,/g,'.');
-          updated[key]=normalized===''?null:Number(normalized);
-        }else updated[key]=raw;
+        if(['nilai_spp','nilai_spm','nilai_sp2d','nilai_bruto'].includes(key)) updated[key]=parseAmount(raw);
+        else updated[key]=String(raw??'');
       });
 
-      if(isOne&&updated.nomor_spm!==existing.nomor_spm){
-        if(allowedKeyChange.current!==updated.nomor_spm){
-          // A pasted row may contain a value in the protected Nomor SPM
-          // column. Reject only that cell, not the entire row: dropping the
-          // whole row here caused multi-row Input 1 paste to silently vanish.
-          const keyColumn=columns.findIndex(column=>column.key==='nomor_spm');
-          workbookRef.current?.setCellValue(rowIndex,keyColumn,existing.nomor_spm||'');
-          updated.nomor_spm=existing.nomor_spm||'';
-          toast.error('Nomor SPM di Input 1 hanya bisa dipilih melalui tombol Insert. Data baris lainnya tetap disimpan sebagai draft.');
-        } else {
-          allowedKeyChange.current=null;
-        }
-      }
-      if(isOne&&updated.nomor_spm){
-        const linked=input2Rows.find(option=>String(option.nomor_spm).trim()===String(updated.nomor_spm).trim());
+      if(isOne){
+        const spm=String(updated.nomor_spm??'').trim();
+        const linked=spm?input2Rows.find(option=>String(option.nomor_spm??'').trim()===spm):undefined;
         if(linked){
-          updated.tanggal_spm=linked.tanggal_spm;
-          updated.nilai_spm=linked.nilai_bruto;
-          updated.bulan=linked.bulan;
+          updated.tanggal_spm=linked.tanggal_spm??'';
+          updated.nilai_spm=linked.nilai_bruto??null;
+          updated.bulan=linked.bulan??updated.bulan??'';
         }
       }
-      next[draftIndex]=updated;
-      changed=true;
+      const keys=columns.map(column=>String(column.key));
+      const rowChanged=keys.some(key=>String((existing as any)[key]??'')!==String(updated[key]??''));
+      if(rowChanged){
+        next[draftIndex]=updated;
+        changed=true;
+      }
     });
     if(changed) {
-      // Update synchronously before notifying React. This preserves every row
-      // when paste emits multiple onChange events in the same render frame.
       liveRowsRef.current=next;
       lastLocalSignature.current=JSON.stringify(next);
+      setRenderRows(next);
       onRowsChange(next);
     }
   },[columns,dataStart,input2Rows,isOne,onRowsChange]);
