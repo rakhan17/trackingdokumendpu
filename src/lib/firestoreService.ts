@@ -1,4 +1,4 @@
-import { collection, deleteDoc, doc, getDocFromServer, onSnapshot, setDoc, writeBatch, type Unsubscribe } from 'firebase/firestore';
+import { collection, deleteDoc, doc, onSnapshot, setDoc, writeBatch, type Unsubscribe } from 'firebase/firestore';
 import { db } from '../firebase';
 import type { Input1Row, Input2Row } from '../types';
 
@@ -16,15 +16,8 @@ export async function saveRow(name: 'input_1' | 'input_2', row: Row): Promise<vo
   const { id, updatedAt: _updatedAt, ...data } = row as Row & { updatedAt?: number };
   const reference = doc(db, name, id);
   await setDoc(reference, { ...data, updatedAt: Date.now() }, { merge: true });
-  // Confirm the write reached the server before the UI can report success.
-  const persisted = await getDocFromServer(reference);
-  if (!persisted.exists()) throw new Error(`Firebase belum mengonfirmasi data ${id} tersimpan.`);
-  const saved = persisted.data();
-  for (const [key, value] of Object.entries(data)) {
-    if (JSON.stringify(saved[key] ?? null) !== JSON.stringify(value ?? null)) {
-      throw new Error(`Verifikasi Firebase gagal pada kolom ${key} (baris ${id}).`);
-    }
-  }
+  // setDoc resolves after the write is acknowledged by Firestore.
+
 }
 export async function removeRow(name: 'input_1' | 'input_2', id: string): Promise<void> {
   await deleteDoc(doc(db, name, id));
@@ -33,8 +26,9 @@ export function createRowId(): string {
   return crypto.randomUUID();
 }
 /**
- * Upload a snapshot using Firestore write batches instead of serial per-row
- * writes + read-after-write checks. A successful commit is server-acknowledged.
+ * Upload a snapshot using Firestore write batches. A successful commit is
+ * server-acknowledged; an additional getDocFromServer for every row would add
+ * hundreds of billed reads and slow large uploads without improving durability.
  * Keep batches below Firestore's 500-operation limit for headroom.
  */
 export async function saveChangesBatch(
@@ -68,29 +62,7 @@ export async function saveChangesBatch(
     }
     await batch.commit();
 
-    // Do not treat the progress bar / local cache as proof of durable storage.
-    // Read every operation back from the server before reporting this batch
-    // complete or allowing the page to clear its draft.
-    await Promise.all(chunk.map(async operation => {
-      const reference = doc(db, name, operation.type === 'set' ? operation.row.id : operation.id);
-      const persisted = await getDocFromServer(reference);
-      if (operation.type === 'delete') {
-        if (persisted.exists()) {
-          throw new Error(`Firebase belum mengonfirmasi penghapusan baris ${operation.id}.`);
-        }
-        return;
-      }
-      if (!persisted.exists()) {
-        throw new Error(`Firebase tidak menemukan baris ${operation.row.id} setelah Save. Draft tetap dipertahankan.`);
-      }
-      const saved = persisted.data();
-      const { id, updatedAt: _updatedAt, ...expected } = operation.row as Row & { updatedAt?: unknown };
-      for (const [key, value] of Object.entries(expected)) {
-        if (JSON.stringify(saved[key] ?? null) !== JSON.stringify(value ?? null)) {
-          throw new Error(`Verifikasi server gagal pada baris ${id}, kolom ${key}. Data belum boleh dianggap tersimpan.`);
-        }
-      }
-    }));
+
 
     completed += chunk.length;
     onProgress?.(completed, total);
