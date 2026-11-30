@@ -46,7 +46,7 @@ export const INPUT1_COLUMNS: { key: Input1Field; label: string; type?: 'currency
   { key: 'bulan', label: 'Bulan' }
 ];
 export const INPUT2_COLUMNS: { key: Input2Field; label: string; type?: 'currency' | 'text' | 'primary' }[] = [
-  { key: 'no', label: 'No.' }, { key: 'tanggal_spm', label: 'Tanggal SPM' },
+  { key: 'tanggal_spm', label: 'Tanggal SPM' },
   { key: 'nomor_spm', label: 'Nomor SPM', type: 'primary' }, { key: 'unit_skpd', label: 'Unit SKPD' },
   { key: 'nama_penerima', label: 'Nama Penerima' }, { key: 'keterangan', label: 'Keterangan' },
   { key: 'jenis_spm', label: 'Jenis SPM' }, { key: 'nilai_bruto', label: 'Nilai Bruto Rp', type: 'currency' },
