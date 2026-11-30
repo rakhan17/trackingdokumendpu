@@ -67,6 +67,31 @@ export async function saveChangesBatch(
       }
     }
     await batch.commit();
+
+    // Do not treat the progress bar / local cache as proof of durable storage.
+    // Read every operation back from the server before reporting this batch
+    // complete or allowing the page to clear its draft.
+    await Promise.all(chunk.map(async operation => {
+      const reference = doc(db, name, operation.type === 'set' ? operation.row.id : operation.id);
+      const persisted = await getDocFromServer(reference);
+      if (operation.type === 'delete') {
+        if (persisted.exists()) {
+          throw new Error(`Firebase belum mengonfirmasi penghapusan baris ${operation.id}.`);
+        }
+        return;
+      }
+      if (!persisted.exists()) {
+        throw new Error(`Firebase tidak menemukan baris ${operation.row.id} setelah Save. Draft tetap dipertahankan.`);
+      }
+      const saved = persisted.data();
+      const { id, updatedAt: _updatedAt, ...expected } = operation.row as Row & { updatedAt?: unknown };
+      for (const [key, value] of Object.entries(expected)) {
+        if (JSON.stringify(saved[key] ?? null) !== JSON.stringify(value ?? null)) {
+          throw new Error(`Verifikasi server gagal pada baris ${id}, kolom ${key}. Data belum boleh dianggap tersimpan.`);
+        }
+      }
+    }));
+
     completed += chunk.length;
     onProgress?.(completed, total);
   }
