@@ -16,7 +16,7 @@ function comparable(row: Row): string {
   return JSON.stringify(Object.fromEntries(Object.entries(content).sort(([a], [b]) => a.localeCompare(b))));
 }
 
-export default function SpreadsheetPage({ kind, rows, input2Rows = [] }: { kind: Kind; rows: Row[]; input2Rows?: Input2Row[] }) {
+export default function SpreadsheetPage({ kind, rows, input2Rows = [], isLoading = false }: { kind: Kind; rows: Row[]; input2Rows?: Input2Row[]; isLoading?: boolean }) {
   const isOne = kind === 'input_1';
   const columns = isOne ? INPUT1_COLUMNS : INPUT2_COLUMNS;
   const initialDraft = useRef(getSessionDraft(kind));
@@ -271,6 +271,12 @@ export default function SpreadsheetPage({ kind, rows, input2Rows = [] }: { kind:
   }
 
   return <section className="sheet-workspace">
+    {isLoading && <div className="data-loading-indicator" role="status" aria-live="polite">
+      <span>Mengambil data dari Firebase…</span>
+      <div className="data-loading-track" role="progressbar" aria-label="Memuat data" aria-valuetext="Sedang mengambil data">
+        <i />
+      </div>
+    </div>}
     <div className="sheet-toolbar no-print">
       <button className="secondary-button" onClick={addRow}><Plus size={15}/> Tambah baris</button>
       {isOne && activeSpmCell && selected && <div className="spm-insert-wrap" ref={insertWrapRef}>
