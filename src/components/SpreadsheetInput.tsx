@@ -1,7 +1,6 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Workbook, type WorkbookInstance } from '@fortune-sheet/react';
 import '@fortune-sheet/react/dist/index.css';
-import { toast } from 'sonner';
 import { createRowId } from '../lib/firestoreService';
 import { INPUT1_COLUMNS, INPUT2_COLUMNS, type Input1Row, type Input2Row } from '../types';
 
@@ -24,8 +23,7 @@ export function SpreadsheetInput({ kind, rows, input2Rows=[], onRowsChange, onAc
   const mounted = useRef(false);
   const workbookRef = useRef<WorkbookInstance|null>(null);
   const lastLocalSignature = useRef<string|null>(null);
-  // Map visible worksheet row indexes to draft array indexes. This lets users
-  // type directly into blank spreadsheet rows without pressing Add row first.
+  // Bind visible worksheet rows to stable Firestore document IDs, not array indexes.
   const worksheetRowToRowId = useRef<Map<number,string>>(new Map());
   const [renderRows,setRenderRows] = useState<Row[]>(rows);
   // Keep an immediately updated draft ref. React props can lag behind a burst
@@ -81,9 +79,9 @@ export function SpreadsheetInput({ kind, rows, input2Rows=[], onRowsChange, onAc
       const key=String(column.key);
       const raw=(row as any)[key];
       const isCurrency=currencyKeys.has(key);
-      const numeric=raw==null?'':Number(raw);
+      const numeric=raw==null?null:Number(raw);
       const value=raw==null?'':String(raw);
-      const display=isCurrency&&value!==''&&Number.isFinite(numeric)
+      const display=isCurrency&&numeric!==null&&Number.isFinite(numeric)
         ? new Intl.NumberFormat('id-ID',{maximumFractionDigits:0}).format(numeric)
         : value;
       const isDocumentNumber=['nomor_spp','nomor_spm','nomor_sp2d'].includes(key);
@@ -91,7 +89,7 @@ export function SpreadsheetInput({ kind, rows, input2Rows=[], onRowsChange, onAc
       return {
         r:dataStart+index,c,
         v:{
-          v:isCurrency?(value!==''&&Number.isFinite(numeric)?numeric:''):value,
+          v:isCurrency?(numeric!==null&&Number.isFinite(numeric)?numeric:''):value,
           m:isCurrency?display:value,
           ...(isDocumentNumber?{ct:{fa:'@',t:'s'}}:{}),
           ...(isCurrency?{ct:{fa:'#,##0',t:'n'}}:{}),
@@ -175,7 +173,6 @@ export function SpreadsheetInput({ kind, rows, input2Rows=[], onRowsChange, onAc
         const newRow:Input1Row={id:createRowId(),no:String(currentRows.length+1),nomor_spp:'',tanggal_spp:'',nilai_spp:null,nomor_spm:'',tanggal_spm:'',nilai_spm:null,nomor_sp2d:'',tanggal_sp2d:'',nilai_sp2d:null,bulan:''};
         target=newRow;
         const next=[...currentRows,newRow];
-        const draftIndex=next.length-1;
         worksheetRowToRowId.current.set(row,newRow.id);
         liveRowsRef.current=next;
         lastLocalSignature.current=JSON.stringify(next);
