@@ -4,7 +4,7 @@ import { toast } from 'sonner';
 import { SpreadsheetInput } from '../components/SpreadsheetInput';
 import type { Input1Row, Input2Row } from '../types';
 import { INPUT1_COLUMNS, INPUT2_COLUMNS } from '../types';
-import { createRowId, saveRow, removeRow } from '../lib/firestoreService';
+import { createRowId, saveChangesBatch } from '../lib/firestoreService';
 import { clearSessionDraft, getSessionDraft, setSessionDraft, type DraftRow } from '../lib/sessionDrafts';
 
 type Kind = 'input_1' | 'input_2';
@@ -180,17 +180,9 @@ export default function SpreadsheetPage({ kind, rows, input2Rows = [] }: { kind:
     setSaving(true);
     setProgress(0);
     try {
-      let done = 0;
-      for (const row of rowsToSave) {
-        await saveRow(kind, row);
-        done += 1;
-        setProgress(Math.round(done / total * 100));
-      }
-      for (const id of currentDeleted) {
-        await removeRow(kind, id);
-        done += 1;
-        setProgress(Math.round(done / total * 100));
-      }
+      await saveChangesBatch(kind, rowsToSave, currentDeleted, (done, batchTotal) => {
+        setProgress(batchTotal > 0 ? Math.round(done / batchTotal * 100) : 100);
+      });
 
       baseRowsRef.current = currentRows;
       setProgress(100);
