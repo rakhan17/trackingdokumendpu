@@ -184,16 +184,16 @@ export default function SpreadsheetPage({ kind, rows, input2Rows = [] }: { kind:
         setProgress(batchTotal > 0 ? Math.round(done / batchTotal * 100) : 100);
       });
 
-      baseRowsRef.current = currentRows.filter(row => !currentDeleted.includes(row.id));
-      // Persist the acknowledged snapshot outside this page component. It must
-      // survive navigation/remounts until a server-origin snapshot confirms it.
-      setPendingSync(kind, { rows: currentRows.filter(row => !currentDeleted.includes(row.id)) as DraftRow[], deletedIds: currentDeleted });
-      // Keep the committed rows rendered while Firestore catches up.
-      draftRowsRef.current = currentRows.filter(row => !currentDeleted.includes(row.id));
-      setDraftRows(draftRowsRef.current);
+      const savedRows = currentRows.filter(row => !currentDeleted.includes(row.id));
+      baseRowsRef.current = savedRows;
+      // Preserve the exact snapshot acknowledged by Firebase while its realtime
+      // listener catches up. This is distinct from edits made during the save.
+      setPendingSync(kind, { rows: savedRows as DraftRow[], deletedIds: currentDeleted });
       setProgress(100);
-      // If the user continued editing while uploads were in flight, only mark
-      // the submitted snapshot as saved and retain the newer draft.
+
+      // Read the live refs BEFORE changing them. The old code replaced
+      // draftRowsRef with currentRows first, making this comparison ineffective
+      // and silently discarding edits made while the batch was in flight.
       const latestRows = draftRowsRef.current;
       const latestDeleted = deletedIdsRef.current;
       const changedDuringSave = JSON.stringify(latestRows) !== JSON.stringify(currentRows)
@@ -204,7 +204,8 @@ export default function SpreadsheetPage({ kind, rows, input2Rows = [] }: { kind:
         setSessionDraft(kind, { rows: latestRows as DraftRow[], deletedIds: latestDeleted, dirty: true });
         toast.success(`Firebase menyimpan ${total} operasi. Edit terbaru masih menjadi draft.`);
       } else {
-        draftRowsRef.current = currentRows;
+        draftRowsRef.current = savedRows;
+        setDraftRows(savedRows);
         deletedIdsRef.current = [];
         dirtyRef.current = false;
         setDeletedIds([]);
