@@ -127,6 +127,16 @@ export function SpreadsheetInput({ kind, rows, input2Rows=[], onRowsChange, onAc
     }];
   },[columns,dataStart,isOne,renderRows]);
 
+  // FortuneSheet treats its initial `data` prop as initialization only.
+  // When Firestore sends a fresh server snapshot, synchronize the workbook
+  // through its public API instead of waiting for a route remount.
+  // Local cell edits do not change renderRows, so this won't reset the user's
+  // cursor or overwrite an in-progress edit on every keystroke.
+  useEffect(() => {
+    if (!mounted.current || !workbookRef.current) return;
+    workbookRef.current.updateSheet(sheetData as any);
+  }, [sheetData]);
+
   useEffect(() => {
     mounted.current=true;
     return () => { mounted.current=false; };
