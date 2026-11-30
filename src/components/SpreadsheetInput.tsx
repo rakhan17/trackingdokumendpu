@@ -12,13 +12,13 @@ function parseAmountValue(raw: unknown): number | null {
   if (typeof raw === 'number') return Number.isFinite(raw) ? raw : null;
   let value = String(raw ?? '').replace(/\u200B/g, '').trim();
   if (!value) return null;
-  const negative = /^\\s*\\(.*\\)\\s*$/.test(value) || /^\\s*-/.test(value);
+  const negative = /^\s*\(.*\)\s*$/.test(value) || /^\s*-/.test(value);
   value = value.replace(/[^0-9.,]/g, '');
   if (!value) return null;
   const comma = value.lastIndexOf(',');
   const dot = value.lastIndexOf('.');
   if (comma >= 0 && dot >= 0) {
-    if (comma > dot) value = value.replace(/\\./g, '').replace(',', '.');
+    if (comma > dot) value = value.replace(/\./g, '').replace(',', '.');
     else value = value.replace(/,/g, '');
   } else if (comma >= 0) {
     const groups = value.split(',');
@@ -28,7 +28,7 @@ function parseAmountValue(raw: unknown): number | null {
   } else if (dot >= 0) {
     const groups = value.split('.');
     value = groups.length > 2 || groups[groups.length - 1].length === 3
-      ? value.replace(/\\./g, '')
+      ? value.replace(/\./g, '')
       : value;
   }
   const parsed = Number(value);
@@ -243,78 +243,6 @@ export function SpreadsheetInput({ kind, rows, input2Rows=[], onRowsChange, onAc
     const makeEmptyRow=(id:string,no:string):Row=>isOne
       ? {id,no,nomor_spp:'',tanggal_spp:'',nilai_spp:null,nomor_spm:'',tanggal_spm:'',nilai_spm:null,nomor_sp2d:'',tanggal_sp2d:'',nilai_sp2d:null,bulan:''}
       : {id,no,tanggal_spm:'',nomor_spm:'',unit_skpd:'',nama_penerima:'',keterangan:'',jenis_spm:'',nilai_bruto:null,bulan:''};
-    source.forEach((line:any[],rowIndex:number) => {
-      if(rowIndex<dataStart||!Array.isArray(line))return;
-      let rowId=worksheetRowToRowId.current.get(rowIndex);
-      let draftIndex=rowId?next.findIndex(item=>item.id===rowId):-1;
-      let existing=draftIndex>=0?next[draftIndex]:undefined;
-      const values=columns.map((column,c)=>{
-        const cell=line[c];
-        if(cell==null)return (existing as any)?.[String(column.key)]??'';
-        const extracted = readSheetCell(cell);
-        return typeof extracted === 'string' ? extracted.replace(/\u200B/g, '') : extracted;
-      });
-      const hasContent=values.some(value=>String(value??'').trim()!=='');
-      if(!existing){
-        if(!hasContent)return;
-        existing=makeEmptyRow(createRowId(),String(next.length+1));
-        rowId=existing.id;
-        draftIndex=next.length;
-        next.push(existing);
-        worksheetRowToRowId.current.set(rowIndex,rowId);
-      }
-      const updated:any={...existing};
-      columns.forEach((column,c)=>{
-        const key=String(column.key);
-        const raw=values[c];
-        if(['nilai_spp','nilai_spm','nilai_sp2d','nilai_bruto'].includes(key)) updated[key]=parseAmountValue(raw);
-        else updated[key]=String(raw??'');
-      });
-
-      if(isOne){
-        const spm=String(updated.nomor_spm??'').trim();
-        const linked=spm?input2Rows.find(option=>String(option.nomor_spm??'').trim()===spm):undefined;
-        if(linked){
-          updated.tanggal_spm=linked.tanggal_spm??'';
-          updated.nilai_spm=linked.nilai_bruto??null;
-          updated.bulan=linked.bulan??updated.bulan??'';
-        }
-      }
-      const keys=columns.map(column=>String(column.key));
-      const rowChanged=keys.some(key=>String((existing as any)[key]??'')!==String(updated[key]??''));
-      if(rowChanged){
-        next[draftIndex]=updated;
-        changed=true;
-      }
-    });
-    if(changed) {
-      liveRowsRef.current=next;
-      lastLocalSignature.current=JSON.stringify(next);
-      setRenderRows(next);
-      onRowsChange(next);
-    }
-  },[columns,dataStart,input2Rows,isOne,onRowsChange]);
-
-  const changeHandlerRef=useRef(onChange);
-  changeHandlerRef.current=onChange;
-  const stableOnChange=useCallback((data:any[])=>changeHandlerRef.current(data),[]);
-  const hooks=useMemo(()=>({afterSelectionChange:onSelectionChange}),[onSelectionChange]);
-
-  return <div className="fortune-wrap">
-    <StableWorkbook
-      key={kind}
-      ref={workbookRef}
-      data={sheetData as any}
-      onChange={stableOnChange}
-      hooks={hooks}
-      showToolbar
-      showFormulaBar
-      showSheetTabs={false}
-      lang="en"
-    />
-  </div>;
-}
-
     source.forEach((line:any[],rowIndex:number) => {
       if(rowIndex<dataStart||!Array.isArray(line))return;
       let rowId=worksheetRowToRowId.current.get(rowIndex);
