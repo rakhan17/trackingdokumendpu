@@ -9,7 +9,7 @@ import SpreadsheetPage from './pages/SpreadsheetPage';
 import OutputPage from './pages/OutputPage';
 import { db } from './firebase';
 import type { Input1Row, Input2Row } from './types';
-import { getSessionDraft, getPendingSync, mergePendingSync } from './lib/sessionDrafts';
+import { getSessionDraft, getPendingSync, mergePendingSync, getSessionRows, setSessionRows } from './lib/sessionDrafts';
 import { Toaster, toast } from 'sonner';
 
 function Protected({ children }: { children: JSX.Element }) {
@@ -17,99 +17,46 @@ function Protected({ children }: { children: JSX.Element }) {
   if (loading) return <div className="loading-screen"><div className="loading-mark"/><span>Memuat workspace...</span></div>;
   return user ? children : <Navigate to="/login" replace state={{ from: location }} />;
 }
+
 function AppRoutes() {
   const { user } = useAuth();
+  // Keep both Firestore listeners and their data above the routed pages.
+  // Navigating Input 1 <-> Input 2 now preserves one live workspace instead
+  // of unmounting the page and fetching the whole collection again.
+  const [input1, setInput1] = useState<Input1Row[]>(() => getSessionRows<Input1Row>('input_1') ?? []);
+  const [input2, setInput2] = useState<Input2Row[]>(() => getSessionRows<Input2Row>('input_2') ?? []);
+  const [loading1, setLoading1] = useState(() => !getSessionRows<Input1Row>('input_1'));
+  const [loading2, setLoading2] = useState(() => !getSessionRows<Input2Row>('input_2'));
+
+  useEffect(() => {
+    if (!user) return;
+    const stop1 = onSnapshot(collection(db,'input_1'),{includeMetadataChanges:true},s=>{
+      const loaded=s.docs.map(d=>({...d.data(),id:d.id} as Input1Row));
+      const merged=mergePendingSync('input_1',loaded,!s.metadata.fromCache);
+      setInput1(merged);
+      setSessionRows('input_1',merged);
+      if(!s.metadata.fromCache)setLoading1(false);
+    },e=>{setLoading1(false);toast.error('Gagal memuat Input 1: '+e.message);});
+    const stop2 = onSnapshot(collection(db,'input_2'),{includeMetadataChanges:true},s=>{
+      const loaded=s.docs.map(d=>({...d.data(),id:d.id} as Input2Row));
+      const merged=mergePendingSync('input_2',loaded,!s.metadata.fromCache);
+      setInput2(merged);
+      setSessionRows('input_2',merged);
+      if(!s.metadata.fromCache)setLoading2(false);
+    },e=>{setLoading2(false);toast.error('Gagal memuat Input 2: '+e.message);});
+    return ()=>{stop1();stop2();};
+  },[user?.uid]);
+
   return <Routes>
     <Route path="/login" element={<LoginPage/>}/>
     <Route path="/" element={<Protected><AppLayout/></Protected>}>
-      <Route index element={<DashboardRoute/>}/>
-      <Route path="input1" element={<InputRoute kind="input_1"/>}/>
-      <Route path="input2" element={<InputRoute kind="input_2"/>}/>
-      <Route path="output" element={<OutputRoute/>}/>
+      <Route index element={<DashboardPage input1={input1} input2={input2}/>}/>
+      <Route path="input1" element={<SpreadsheetPage key="input_1" kind="input_1" rows={input1} input2Rows={input2} isLoading={loading1}/>}/>
+      <Route path="input2" element={<SpreadsheetPage key="input_2" kind="input_2" rows={input2} input2Rows={input2} isLoading={loading2}/>}/>
+      <Route path="output" element={<OutputPage input1={input1} input2={input2}/>}/>
     </Route>
     <Route path="*" element={<Navigate to={user ? '/' : '/login'} replace/>}/>
   </Routes>;
-}
-function DashboardRoute() {
-  const [a,setA]=useState<Input1Row[]>([]); const [b,setB]=useState<Input2Row[]>([]);
-  useEffect(() => {
-    const x=onSnapshot(
-      collection(db,'input_1'),
-      s=>setA(s.docs.map(d=>({...d.data(),id:d.id} as Input1Row))),
-      e=>toast.error(`Dashboard gagal membaca Input 1 dari Firebase: ${e.message}`)
-    );
-    const y=onSnapshot(
-      collection(db,'input_2'),
-      s=>setB(s.docs.map(d=>({...d.data(),id:d.id} as Input2Row))),
-      e=>toast.error(`Dashboard gagal membaca Input 2 dari Firebase: ${e.message}`)
-    );
-    return ()=>{x();y();};
-  },[]);
-  return <DashboardPage input1={a} input2={b}/>;
-}
-function InputRoute({kind}:{kind:'input_1'|'input_2'}) {
-  const [rows,setRows]=useState<(Input1Row|Input2Row)[]>([]);
-  const [input2Rows,setInput2Rows]=useState<Input2Row[]>([]);
-  const [isLoading,setIsLoading]=useState(true);
-  useEffect(() => {
-    setIsLoading(true);
-    return onSnapshot(
-      collection(db,kind),
-      { includeMetadataChanges: true },
-      s => {
-        const loaded = s.docs.map(d => ({ ...d.data(), id: d.id } as Input1Row | Input2Row));
-        setRows(mergePendingSync(kind, loaded, !s.metadata.fromCache));
-        // Cache snapshots may be empty or stale. Keep loading until the server
-        // confirms the current collection, so the workbook initializes from
-        // authoritative data rather than an empty local cache.
-        if (!s.metadata.fromCache) setIsLoading(false);
-      },
-      e => {
-        setIsLoading(false);
-        toast.error(`Gagal menarik data ${kind === 'input_1' ? 'Input 1' : 'Input 2'} dari Firebase: ${e.message}`);
-      }
-    );
-  },[kind]);
-  useEffect(() => {
-    if (kind !== 'input_1') return;
-    const mergeWithSessionDraft = (serverRows: Input2Row[], fromServer: boolean) => {
-      const pendingRows = mergePendingSync('input_2', serverRows, fromServer);
-      const draft = getSessionDraft('input_2');
-      if (!draft?.dirty) return pendingRows;
-      const draftRows = draft.rows as Input2Row[];
-      const byId = new Map(pendingRows.map(row => [row.id, row]));
-      draftRows.forEach(row => byId.set(row.id, row));
-      return [...byId.values()];
-    };
-    const cachedDraft = getSessionDraft('input_2');
-    if (cachedDraft?.dirty) setInput2Rows(cachedDraft.rows as Input2Row[]);
-    else {
-      const pending = getPendingSync('input_2');
-      if (pending) setInput2Rows(pending.rows as Input2Row[]);
-    }
-    return onSnapshot(collection(db,'input_2'),{ includeMetadataChanges: true },s=>{
-      const serverRows = s.docs.map(d=>({...d.data(),id:d.id} as Input2Row));
-      setInput2Rows(mergeWithSessionDraft(serverRows, !s.metadata.fromCache));
-    },e=>toast.error('Gagal memuat daftar Nomor SPM: '+e.message));
-  },[kind]);
-  return <SpreadsheetPage key={kind} kind={kind} rows={rows} input2Rows={input2Rows} isLoading={isLoading}/>;
-}
-function OutputRoute() {
-  const [a,setA]=useState<Input1Row[]>([]); const [b,setB]=useState<Input2Row[]>([]);
-  useEffect(() => {
-    const x=onSnapshot(
-      collection(db,'input_1'),
-      s=>setA(s.docs.map(d=>({...d.data(),id:d.id} as Input1Row))),
-      e=>toast.error(`Rekap gagal membaca Input 1 dari Firebase: ${e.message}`)
-    );
-    const y=onSnapshot(
-      collection(db,'input_2'),
-      s=>setB(s.docs.map(d=>({...d.data(),id:d.id} as Input2Row))),
-      e=>toast.error(`Rekap gagal membaca Input 2 dari Firebase: ${e.message}`)
-    );
-    return ()=>{x();y();};
-  },[]);
-  return <OutputPage input1={a} input2={b}/>;
 }
 export default function App() {
   return <BrowserRouter><AuthProvider><AppRoutes/><Toaster position="bottom-right" richColors/></AuthProvider></BrowserRouter>;
