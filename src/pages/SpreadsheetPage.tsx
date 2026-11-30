@@ -5,7 +5,7 @@ import { SpreadsheetInput } from '../components/SpreadsheetInput';
 import type { Input1Row, Input2Row } from '../types';
 import { INPUT1_COLUMNS, INPUT2_COLUMNS } from '../types';
 import { createRowId, saveChangesBatch } from '../lib/firestoreService';
-import { clearSessionDraft, getSessionDraft, setSessionDraft, type DraftRow } from '../lib/sessionDrafts';
+import { clearSessionDraft, getSessionDraft, setSessionDraft, setPendingSync, type DraftRow } from '../lib/sessionDrafts';
 
 type Kind = 'input_1' | 'input_2';
 type Row = Input1Row | Input2Row;
@@ -31,7 +31,6 @@ export default function SpreadsheetPage({ kind, rows, input2Rows = [] }: { kind:
   const insertValueRef = useRef<((value: string) => void) | null>(null);
   const insertWrapRef = useRef<HTMLDivElement | null>(null);
   const baseRowsRef = useRef<Row[]>(rows);
-  const pendingServerSyncRef = useRef<{ rows: Row[]; deletedIds: string[] } | null>(null);
   const draftRowsRef = useRef<Row[]>(draftRows);
   const deletedIdsRef = useRef<string[]>(deletedIds);
   const dirtyRef = useRef(dirty);
@@ -57,26 +56,6 @@ export default function SpreadsheetPage({ kind, rows, input2Rows = [] }: { kind:
     if (saving) return;
 
     if (!dirtyRef.current) {
-      // Keep the just-committed snapshot visible until Firestore's listener
-      // catches up. A stale/empty snapshot must never erase the saved sheet.
-      const pending = pendingServerSyncRef.current;
-      if (pending) {
-        const deletedPending = new Set(pending.deletedIds);
-        const visible = new Map<string, Row>();
-        rows.forEach(row => { if (!deletedPending.has(row.id)) visible.set(row.id, row); });
-        pending.rows.forEach(row => { if (!deletedPending.has(row.id)) visible.set(row.id, row); });
-        const visibleRows = [...visible.values()];
-        const serverById = new Map(rows.map(row => [row.id, row]));
-        const rowsCaughtUp = pending.rows.every(row => {
-          const serverRow = serverById.get(row.id);
-          return !!serverRow && comparable(serverRow) === comparable(row);
-        });
-        const deletionsCaughtUp = pending.deletedIds.every(id => !serverById.has(id));
-        if (rowsCaughtUp && deletionsCaughtUp) pendingServerSyncRef.current = null;
-        draftRowsRef.current = visibleRows;
-        setDraftRows(visibleRows);
-        return;
-      }
       draftRowsRef.current = rows;
       setDraftRows(rows);
       return;
@@ -206,12 +185,10 @@ export default function SpreadsheetPage({ kind, rows, input2Rows = [] }: { kind:
       });
 
       baseRowsRef.current = currentRows.filter(row => !currentDeleted.includes(row.id));
-      pendingServerSyncRef.current = {
-        rows: currentRows,
-        deletedIds: currentDeleted,
-      };
-      // Keep the committed rows rendered while the Firestore snapshot listener
-      // delivers the server-confirmed state.
+      // Persist the acknowledged snapshot outside this page component. It must
+      // survive navigation/remounts until a server-origin snapshot confirms it.
+      setPendingSync(kind, { rows: currentRows as DraftRow[], deletedIds: currentDeleted });
+      // Keep the committed rows rendered while Firestore catches up.
       draftRowsRef.current = currentRows.filter(row => !currentDeleted.includes(row.id));
       setDraftRows(draftRowsRef.current);
       setProgress(100);
