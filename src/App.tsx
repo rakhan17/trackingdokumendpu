@@ -8,7 +8,6 @@ import DashboardPage from './pages/DashboardPage';
 import SpreadsheetPage from './pages/SpreadsheetPage';
 import OutputPage from './pages/OutputPage';
 import { db } from './firebase';
-import { sortRowsByNo } from './lib/firestoreService';
 import type { Input1Row, Input2Row } from './types';
 import { getSessionDraft, getPendingSync, mergePendingSync, getSessionRows, setSessionRows } from './lib/sessionDrafts';
 import { Toaster, toast } from 'sonner';
@@ -24,8 +23,8 @@ function AppRoutes() {
   // Keep both Firestore listeners and their data above the routed pages.
   // Navigating Input 1 <-> Input 2 now preserves one live workspace instead
   // of unmounting the page and fetching the whole collection again.
-  const [input1, setInput1] = useState<Input1Row[]>(() => sortRowsByNo(getSessionRows<Input1Row>('input_1') ?? []));
-  const [input2, setInput2] = useState<Input2Row[]>(() => sortRowsByNo(getSessionRows<Input2Row>('input_2') ?? []));
+  const [input1, setInput1] = useState<Input1Row[]>(() => getSessionRows<Input1Row>('input_1') ?? []);
+  const [input2, setInput2] = useState<Input2Row[]>(() => getSessionRows<Input2Row>('input_2') ?? []);
   const [loading1, setLoading1] = useState(() => !getSessionRows<Input1Row>('input_1'));
   const [loading2, setLoading2] = useState(() => !getSessionRows<Input2Row>('input_2'));
 
@@ -33,14 +32,14 @@ function AppRoutes() {
     if (!user) return;
     const stop1 = onSnapshot(collection(db,'input_1'),{includeMetadataChanges:true},s=>{
       const loaded=s.docs.map(d=>({...d.data(),id:d.id} as Input1Row));
-      const merged=sortRowsByNo(mergePendingSync('input_1',loaded,!s.metadata.fromCache));
+      const merged=mergePendingSync('input_1',loaded,!s.metadata.fromCache);
       setInput1(merged);
       setSessionRows('input_1',merged);
       if(!s.metadata.fromCache)setLoading1(false);
     },e=>{setLoading1(false);toast.error('Gagal memuat Input 1: '+e.message);});
     const stop2 = onSnapshot(collection(db,'input_2'),{includeMetadataChanges:true},s=>{
       const loaded=s.docs.map(d=>({...d.data(),id:d.id} as Input2Row));
-      const merged=sortRowsByNo(mergePendingSync('input_2',loaded,!s.metadata.fromCache));
+      const merged=mergePendingSync('input_2',loaded,!s.metadata.fromCache);
       setInput2(merged);
       setSessionRows('input_2',merged);
       if(!s.metadata.fromCache)setLoading2(false);
