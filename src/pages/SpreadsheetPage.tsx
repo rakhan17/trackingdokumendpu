@@ -162,15 +162,10 @@ export default function SpreadsheetPage({ kind, rows, input2Rows = [], isLoading
     if (saving) return;
     const currentRows = draftRowsRef.current;
     const currentDeleted = deletedIdsRef.current;
-    // Send only rows that are new or differ from the last Firestore snapshot.
-    // This keeps upload work proportional to edits instead of the whole sheet.
-    const baseById = new Map(baseRowsRef.current.map(row => [row.id, row]));
-    const rowsToSave = dirtyRef.current
-      ? currentRows.filter(row => {
-          const base = baseById.get(row.id);
-          return !base || comparable(row) !== comparable(base);
-        })
-      : [];
+    // Send the complete draft whenever it is dirty. FortuneSheet can emit
+    // sparse/normalized rows, so row-level comparison can incorrectly omit
+    // document-number edits even when the user changed those cells.
+    const rowsToSave = dirtyRef.current ? currentRows : [];
     const total = rowsToSave.length + currentDeleted.length;
 
     if (total === 0) {
