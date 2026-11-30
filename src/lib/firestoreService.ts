@@ -23,10 +23,6 @@ export function subscribeRows<T extends Row>(name: 'input_1' | 'input_2', onRows
     onRows(sortedRows);
   }, error => onError?.(error));
 }
-/*REMOVE_OLD*/
-    onRows(rows);
-  }, error => onError?.(error));
-}
 function mergeSafeRowData(name: 'input_1' | 'input_2', data: Record<string, unknown>): Record<string, unknown> {
   // Empty spreadsheet cells must not erase document numbers already stored in
   // Firestore. This is especially important when a sparse FortuneSheet update
