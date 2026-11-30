@@ -33,10 +33,16 @@ function AppRoutes() {
 function DashboardRoute() {
   const [a,setA]=useState<Input1Row[]>([]); const [b,setB]=useState<Input2Row[]>([]);
   useEffect(() => {
-    const x=onSnapshot(collection(db,'input_1'),s=>setA(s.docs.map(d=>({...d.data(),id:d.id} as Input1Row)))),
-      e=>toast.error(`Dashboard gagal membaca Input 1 dari Firebase: ${e.message}`));
-    const y=onSnapshot(collection(db,'input_2'),s=>setB(s.docs.map(d=>({...d.data(),id:d.id} as Input2Row)))),
-      e=>toast.error(`Dashboard gagal membaca Input 2 dari Firebase: ${e.message}`));
+    const x=onSnapshot(
+      collection(db,'input_1'),
+      s=>setA(s.docs.map(d=>({...d.data(),id:d.id} as Input1Row))),
+      e=>toast.error(`Dashboard gagal membaca Input 1 dari Firebase: ${e.message}`)
+    );
+    const y=onSnapshot(
+      collection(db,'input_2'),
+      s=>setB(s.docs.map(d=>({...d.data(),id:d.id} as Input2Row))),
+      e=>toast.error(`Dashboard gagal membaca Input 2 dari Firebase: ${e.message}`)
+    );
     return ()=>{x();y();};
   },[]);
   return <DashboardPage input1={a} input2={b}/>;
@@ -80,10 +86,16 @@ function InputRoute({kind}:{kind:'input_1'|'input_2'}) {
 function OutputRoute() {
   const [a,setA]=useState<Input1Row[]>([]); const [b,setB]=useState<Input2Row[]>([]);
   useEffect(() => {
-    const x=onSnapshot(collection(db,'input_1'),s=>setA(s.docs.map(d=>({...d.data(),id:d.id} as Input1Row)))),
-      e=>toast.error(`Rekap gagal membaca Input 1 dari Firebase: ${e.message}`));
-    const y=onSnapshot(collection(db,'input_2'),s=>setB(s.docs.map(d=>({...d.data(),id:d.id} as Input2Row)))),
-      e=>toast.error(`Rekap gagal membaca Input 2 dari Firebase: ${e.message}`));
+    const x=onSnapshot(
+      collection(db,'input_1'),
+      s=>setA(s.docs.map(d=>({...d.data(),id:d.id} as Input1Row))),
+      e=>toast.error(`Rekap gagal membaca Input 1 dari Firebase: ${e.message}`)
+    );
+    const y=onSnapshot(
+      collection(db,'input_2'),
+      s=>setB(s.docs.map(d=>({...d.data(),id:d.id} as Input2Row))),
+      e=>toast.error(`Rekap gagal membaca Input 2 dari Firebase: ${e.message}`)
+    );
     return ()=>{x();y();};
   },[]);
   return <OutputPage input1={a} input2={b}/>;
