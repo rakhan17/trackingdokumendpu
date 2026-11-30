@@ -59,7 +59,10 @@ function InputRoute({kind}:{kind:'input_1'|'input_2'}) {
       s => {
         const loaded = s.docs.map(d => ({ ...d.data(), id: d.id } as Input1Row | Input2Row));
         setRows(mergePendingSync(kind, loaded, !s.metadata.fromCache));
-        setIsLoading(false);
+        // Cache snapshots may be empty or stale. Keep loading until the server
+        // confirms the current collection, so the workbook initializes from
+        // authoritative data rather than an empty local cache.
+        if (!s.metadata.fromCache) setIsLoading(false);
       },
       e => {
         setIsLoading(false);
