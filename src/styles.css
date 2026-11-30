@@ -198,3 +198,27 @@
 .data-loading-track{height:4px;flex:1;max-width:360px;background:#ede9fe;border-radius:999px;overflow:hidden}
 .data-loading-track i{display:block;width:38%;height:100%;background:#7c3aed;border-radius:999px;animation:data-loading-sweep 1.25s ease-in-out infinite}
 @keyframes data-loading-sweep{0%{transform:translateX(-110%)}100%{transform:translateX(280%)}}
+
+
+/* Read-only recap tables styled as a spreadsheet grid */
+.rekap-panel{overflow:hidden}
+.rekap-section{padding:18px 18px 12px}
+.rekap-section+.rekap-section{border-top:1px solid #e2e8f0}
+.rekap-section-heading{display:flex;align-items:center;gap:10px;margin:0 0 12px}
+.rekap-section-heading>span{width:28px;height:28px;display:grid;place-items:center;border-radius:6px;background:#f3e8ff;color:#7e22ce;font-size:10px;font-weight:750}
+.rekap-section-heading h2{margin:0;color:#1e293b;font-size:13px;font-weight:700}
+.rekap-section-heading p{margin:3px 0 0;color:#94a3b8;font-size:10px}
+.rekap-table-scroll{max-height:480px;border:1px solid #111827;overflow:auto}
+.rekap-grid-table{width:max-content;min-width:100%;border-collapse:collapse;table-layout:auto;white-space:nowrap;font-size:10px;color:#1f2937}
+.rekap-grid-table th,.rekap-grid-table td{height:30px;padding:6px 9px;border:1px solid #64748b;text-align:center;vertical-align:middle}
+.rekap-grid-table thead th{position:sticky;top:0;z-index:2;background:#e5e7eb;color:#111827;font-weight:750;box-shadow:0 1px 0 #64748b}
+.rekap-grid-table tbody td{background:#fff}
+.rekap-grid-table tbody tr:nth-child(even) td{background:#fafafa}
+.rekap-grid-table tbody tr:hover td{background:#f5f3ff}
+.rekap-grid-table .rekap-number{background:#f3f4f6;font-weight:700}
+.rekap-grid-table .rekap-key{color:#6d28d9;font-weight:700}
+.rekap-grid-table .rekap-money{text-align:right;font-variant-numeric:tabular-nums;min-width:112px}
+.rekap-grid-table .rekap-wrap{white-space:normal;text-align:left;min-width:220px;max-width:360px}
+.rekap-row-count{padding:8px 2px 2px;color:#94a3b8;font-size:9px}
+@media(max-width:760px){.rekap-section{padding:14px 10px 10px}.rekap-table-scroll{max-height:390px}.rekap-grid-table th,.rekap-grid-table td{padding:6px 8px}}
+@media print{.rekap-section{break-inside:avoid;padding:10px 0}.rekap-table-scroll{max-height:none;overflow:visible;border:0}.rekap-grid-table{font-size:7px;white-space:normal}.rekap-grid-table th,.rekap-grid-table td{padding:4px;position:static}.rekap-row-count{font-size:8px}}
