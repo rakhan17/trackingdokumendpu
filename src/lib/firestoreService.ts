@@ -8,7 +8,17 @@ const col = (name: 'input_1' | 'input_2') => collection(db, name);
 export function subscribeRows<T extends Row>(name: 'input_1' | 'input_2', onRows: (rows: T[]) => void, onError?: (error: Error) => void): Unsubscribe {
   return onSnapshot(col(name), snapshot => {
     const rows = snapshot.docs.map(item => ({ ...item.data(), id: item.id } as T));
-    rows.sort((a, b) => String(a.no ?? '').localeCompare(String(b.no ?? ''), 'id', { numeric: true }));
+    // Sort by the visible row number, not Firestore's document-ID order.
+    // Rows with a missing/blank "no" were previously converted to "" and
+    // therefore floated to the top, making incomplete records appear first.
+    rows.sort((a, b) => {
+      const aNo = String(a.no ?? '').trim();
+      const bNo = String(b.no ?? '').trim();
+      if (!aNo && !bNo) return 0;
+      if (!aNo) return 1;
+      if (!bNo) return -1;
+      return aNo.localeCompare(bNo, 'id', { numeric: true, sensitivity: 'base' });
+    });
     onRows(rows);
   }, error => onError?.(error));
 }
