@@ -6,6 +6,7 @@ import type { Input1Row, Input2Row } from '../types';
 import { INPUT1_COLUMNS, INPUT2_COLUMNS } from '../types';
 import { createRowId, saveChangesBatch } from '../lib/firestoreService';
 import { clearSessionDraft, getSessionDraft, setSessionDraft, setPendingSync, type DraftRow } from '../lib/sessionDrafts';
+import { firebaseApp } from '../firebase';
 
 type Kind = 'input_1' | 'input_2';
 type Row = Input1Row | Input2Row;
@@ -202,7 +203,7 @@ export default function SpreadsheetPage({ kind, rows, input2Rows = [] }: { kind:
         dirtyRef.current = true;
         setDirty(true);
         setSessionDraft(kind, { rows: latestRows as DraftRow[], deletedIds: latestDeleted, dirty: true });
-        toast.success(`Firebase menyimpan ${total} operasi. Edit terbaru masih menjadi draft.`);
+        toast.success(`Firebase menyimpan ${total} operasi di project ${firebaseApp.options.projectId}. Edit terbaru masih menjadi draft.`);
       } else {
         draftRowsRef.current = savedRows;
         setDraftRows(savedRows);
@@ -211,7 +212,7 @@ export default function SpreadsheetPage({ kind, rows, input2Rows = [] }: { kind:
         setDeletedIds([]);
         setDirty(false);
         clearSessionDraft(kind);
-        toast.success(`Berhasil menyimpan ${total} operasi ke Firebase.`);
+        toast.success(`Berhasil menyimpan ${total} operasi ke Firebase project ${firebaseApp.options.projectId}.`);
       }
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
