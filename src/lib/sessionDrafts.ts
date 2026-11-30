@@ -96,7 +96,9 @@ export function clearPendingSync(kind: DraftKind): void {
 
 function rowContent(row: DraftRow): string {
   const { updatedAt: _updatedAt, ...content } = row as DraftRow & { updatedAt?: unknown };
-  return JSON.stringify(content);
+  // Firestore snapshots and local drafts may enumerate object fields in
+  // different orders. Compare canonical keys so pending sync can settle.
+  return JSON.stringify(Object.fromEntries(Object.entries(content).sort(([a], [b]) => a.localeCompare(b))));
 }
 
 /**
