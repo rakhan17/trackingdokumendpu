@@ -12,12 +12,25 @@ export function subscribeRows<T extends Row>(name: 'input_1' | 'input_2', onRows
     onRows(rows);
   }, error => onError?.(error));
 }
+function mergeSafeRowData(name: 'input_1' | 'input_2', data: Record<string, unknown>): Record<string, unknown> {
+  // Empty spreadsheet cells must not erase document numbers already stored in
+  // Firestore. This is especially important when a sparse FortuneSheet update
+  // temporarily represents an untouched cell as an empty string.
+  const protectedFields = name === 'input_1'
+    ? ['nomor_spp', 'nomor_sp2d', 'nomor_spm']
+    : ['nomor_spm'];
+  const safe = { ...data };
+  for (const field of protectedFields) {
+    if (safe[field] === '') delete safe[field];
+  }
+  return safe;
+}
+
 export async function saveRow(name: 'input_1' | 'input_2', row: Row): Promise<void> {
   const { id, updatedAt: _updatedAt, ...data } = row as Row & { updatedAt?: number };
   const reference = doc(db, name, id);
-  await setDoc(reference, { ...data, updatedAt: Date.now() }, { merge: true });
+  await setDoc(reference, { ...mergeSafeRowData(name, data), updatedAt: Date.now() }, { merge: true });
   // setDoc resolves after the write is acknowledged by Firestore.
-
 }
 export async function removeRow(name: 'input_1' | 'input_2', id: string): Promise<void> {
   await deleteDoc(doc(db, name, id));
@@ -55,7 +68,7 @@ export async function saveChangesBatch(
     for (const operation of chunk) {
       if (operation.type === 'set') {
         const { id, updatedAt: _updatedAt, ...data } = operation.row as Row & { updatedAt?: number };
-        batch.set(doc(db, name, id), { ...data, updatedAt: Date.now() }, { merge: true });
+        batch.set(doc(db, name, id), { ...mergeSafeRowData(name, data), updatedAt: Date.now() }, { merge: true });
       } else {
         batch.delete(doc(db, name, operation.id));
       }
