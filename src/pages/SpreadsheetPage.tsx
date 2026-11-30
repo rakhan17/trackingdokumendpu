@@ -49,13 +49,31 @@ export default function SpreadsheetPage({ kind, rows, input2Rows = [] }: { kind:
   }, [kind]);
 
   useEffect(() => {
-    // While a draft exists, Firestore snapshots must not overwrite it.
-    if (!dirtyRef.current && !saving) {
-      baseRowsRef.current = rows;
+    // Firestore is the durable source after refresh. Merge its rows with the
+    // local unsaved draft instead of letting a dirty session draft hide rows
+    // that were already committed to Firebase.
+    baseRowsRef.current = rows;
+    if (saving) return;
+
+    if (!dirtyRef.current) {
       draftRowsRef.current = rows;
       setDraftRows(rows);
+      return;
     }
-  }, [rows, saving]);
+
+    const deleted = new Set(deletedIdsRef.current);
+    const merged = new Map<string, Row>();
+    rows.forEach(row => { if (!deleted.has(row.id)) merged.set(row.id, row); });
+    draftRowsRef.current.forEach(row => { if (!deleted.has(row.id)) merged.set(row.id, row); });
+    const mergedRows = [...merged.values()];
+    draftRowsRef.current = mergedRows;
+    setDraftRows(mergedRows);
+    setSessionDraft(kind, {
+      rows: mergedRows as DraftRow[],
+      deletedIds: deletedIdsRef.current,
+      dirty: true,
+    });
+  }, [rows, saving, kind]);
 
   const selected = draftRows.find(row => row.id === selectedId);
   // Only actual non-empty primary-key values from Input 2 are insertable.
