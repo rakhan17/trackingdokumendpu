@@ -187,7 +187,7 @@ export default function SpreadsheetPage({ kind, rows, input2Rows = [] }: { kind:
       baseRowsRef.current = currentRows.filter(row => !currentDeleted.includes(row.id));
       // Persist the acknowledged snapshot outside this page component. It must
       // survive navigation/remounts until a server-origin snapshot confirms it.
-      setPendingSync(kind, { rows: currentRows as DraftRow[], deletedIds: currentDeleted });
+      setPendingSync(kind, { rows: currentRows.filter(row => !currentDeleted.includes(row.id)) as DraftRow[], deletedIds: currentDeleted });
       // Keep the committed rows rendered while Firestore catches up.
       draftRowsRef.current = currentRows.filter(row => !currentDeleted.includes(row.id));
       setDraftRows(draftRowsRef.current);
