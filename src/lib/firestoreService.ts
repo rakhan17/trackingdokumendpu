@@ -1,4 +1,4 @@
-import { collection, deleteDoc, doc, getDocFromServer, onSnapshot, setDoc, type Unsubscribe } from 'firebase/firestore';
+import { collection, deleteDoc, doc, getDocFromServer, onSnapshot, setDoc, writeBatch, type Unsubscribe } from 'firebase/firestore';
 import { db } from '../firebase';
 import type { Input1Row, Input2Row } from '../types';
 
@@ -31,4 +31,43 @@ export async function removeRow(name: 'input_1' | 'input_2', id: string): Promis
 }
 export function createRowId(): string {
   return crypto.randomUUID();
+}
+/**
+ * Upload a snapshot using Firestore write batches instead of serial per-row
+ * writes + read-after-write checks. A successful commit is server-acknowledged.
+ * Keep batches below Firestore's 500-operation limit for headroom.
+ */
+export async function saveChangesBatch(
+  name: 'input_1' | 'input_2',
+  rows: Row[],
+  deletedIds: string[],
+  onProgress?: (completed: number, total: number) => void,
+): Promise<void> {
+  const operations = [
+    ...rows.map(row => ({ type: 'set' as const, row })),
+    ...deletedIds.map(id => ({ type: 'delete' as const, id })),
+  ];
+  const total = operations.length;
+  if (!total) {
+    onProgress?.(0, 0);
+    return;
+  }
+
+  const batchSize = 450;
+  let completed = 0;
+  for (let start = 0; start < total; start += batchSize) {
+    const batch = writeBatch(db);
+    const chunk = operations.slice(start, start + batchSize);
+    for (const operation of chunk) {
+      if (operation.type === 'set') {
+        const { id, updatedAt: _updatedAt, ...data } = operation.row as Row & { updatedAt?: number };
+        batch.set(doc(db, name, id), { ...data, updatedAt: Date.now() }, { merge: true });
+      } else {
+        batch.delete(doc(db, name, operation.id));
+      }
+    }
+    await batch.commit();
+    completed += chunk.length;
+    onProgress?.(completed, total);
+  }
 }
