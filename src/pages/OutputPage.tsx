@@ -14,7 +14,7 @@ type MergedRow = {
 const numberFormat = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0 });
 const amount = (value: number | null | undefined) =>
   value == null || !Number.isFinite(Number(value)) ? '' : numberFormat.format(Number(value));
-const normalizeSpm = (value: unknown) => String(value ?? '').trim().replace(/\\s+/g, ' ').toUpperCase();
+const normalizeSpm = (value: unknown) => String(value ?? '').trim().replace(/\s+/g, ' ').toUpperCase();
 
 export default function OutputPage({ input1, input2 }: { input1: Input1Row[]; input2: Input2Row[] }) {
   const [query, setQuery] = useState('');
@@ -72,8 +72,8 @@ export default function OutputPage({ input1, input2 }: { input1: Input1Row[]; in
         b?.nilai_bruto ?? '', bulan,
       ]),
     ];
-    const csv = csvRows.map(row => row.map(value => '"' + String(value ?? '').replace(/"/g, '""') + '"').join(',')).join('\\r\\n');
-    const blob = new Blob(['\\ufeff' + csv], { type: 'text/csv;charset=utf-8;' });
+    const csv = csvRows.map(row => row.map(value => '"' + String(value ?? '').replace(/"/g, '""') + '"').join(',')).join('\r\n');
+    const blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
