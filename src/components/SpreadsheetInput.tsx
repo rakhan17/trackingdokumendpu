@@ -36,6 +36,10 @@ function parseAmountValue(raw: unknown): number | null {
   return negative ? -Math.abs(parsed) : parsed;
 }
 
+function normalizeSpmKey(value: unknown): string {
+  return String(value ?? '').trim().replace(/\s+/g, ' ').toUpperCase();
+}
+
 function readSheetCell(cell: any): unknown {
   if (cell == null) return undefined;
   if (typeof cell !== 'object') return cell;
@@ -272,12 +276,17 @@ export function SpreadsheetInput({ kind, rows, input2Rows=[], onRowsChange, onAc
       });
 
       if(isOne){
-        const spm=String(updated.nomor_spm??'').trim();
-        const linked=spm?input2Rows.find(option=>String(option.nomor_spm??'').trim()===spm):undefined;
+        const spm=normalizeSpmKey(updated.nomor_spm);
+        const previousSpm=normalizeSpmKey((existing as Input1Row).nomor_spm);
+        const linked=spm?input2Rows.find(option=>normalizeSpmKey(option.nomor_spm)===spm):undefined;
         if(linked){
           updated.tanggal_spm=linked.tanggal_spm??'';
           updated.nilai_spm=linked.nilai_bruto??null;
           updated.bulan=linked.bulan??updated.bulan??'';
+        } else if (spm !== previousSpm) {
+          if (String(updated.tanggal_spm??'') === String((existing as Input1Row).tanggal_spm??'')) updated.tanggal_spm='';
+          if (String(updated.nilai_spm??'') === String((existing as Input1Row).nilai_spm??'')) updated.nilai_spm=null;
+          if (String(updated.bulan??'') === String((existing as Input1Row).bulan??'')) updated.bulan='';
         }
       }
       const keys=columns.map(column=>String(column.key));
