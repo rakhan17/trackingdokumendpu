@@ -50,15 +50,23 @@ function DashboardRoute() {
 function InputRoute({kind}:{kind:'input_1'|'input_2'}) {
   const [rows,setRows]=useState<(Input1Row|Input2Row)[]>([]);
   const [input2Rows,setInput2Rows]=useState<Input2Row[]>([]);
-  useEffect(() => onSnapshot(
-    collection(db,kind),
-    { includeMetadataChanges: true },
-    s => {
-      const loaded = s.docs.map(d => ({ ...d.data(), id: d.id } as Input1Row | Input2Row));
-      setRows(mergePendingSync(kind, loaded, !s.metadata.fromCache));
-    },
-    e => toast.error(`Gagal menarik data ${kind === 'input_1' ? 'Input 1' : 'Input 2'} dari Firebase: ${e.message}`)
-  ),[kind]);
+  const [isLoading,setIsLoading]=useState(true);
+  useEffect(() => {
+    setIsLoading(true);
+    return onSnapshot(
+      collection(db,kind),
+      { includeMetadataChanges: true },
+      s => {
+        const loaded = s.docs.map(d => ({ ...d.data(), id: d.id } as Input1Row | Input2Row));
+        setRows(mergePendingSync(kind, loaded, !s.metadata.fromCache));
+        setIsLoading(false);
+      },
+      e => {
+        setIsLoading(false);
+        toast.error(`Gagal menarik data ${kind === 'input_1' ? 'Input 1' : 'Input 2'} dari Firebase: ${e.message}`);
+      }
+    );
+  },[kind]);
   useEffect(() => {
     if (kind !== 'input_1') return;
     const mergeWithSessionDraft = (serverRows: Input2Row[], fromServer: boolean) => {
@@ -81,7 +89,7 @@ function InputRoute({kind}:{kind:'input_1'|'input_2'}) {
       setInput2Rows(mergeWithSessionDraft(serverRows, !s.metadata.fromCache));
     },e=>toast.error('Gagal memuat daftar Nomor SPM: '+e.message));
   },[kind]);
-  return <SpreadsheetPage key={kind} kind={kind} rows={rows} input2Rows={input2Rows}/>;
+  return <SpreadsheetPage key={kind} kind={kind} rows={rows} input2Rows={input2Rows} isLoading={isLoading}/>;
 }
 function OutputRoute() {
   const [a,setA]=useState<Input1Row[]>([]); const [b,setB]=useState<Input2Row[]>([]);
