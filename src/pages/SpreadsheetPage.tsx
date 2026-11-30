@@ -5,7 +5,7 @@ import { SpreadsheetInput } from '../components/SpreadsheetInput';
 import type { Input1Row, Input2Row } from '../types';
 import { INPUT1_COLUMNS, INPUT2_COLUMNS } from '../types';
 import { createRowId, saveChangesBatch } from '../lib/firestoreService';
-import { clearSessionDraft, getSessionDraft, setSessionDraft, setPendingSync, type DraftRow } from '../lib/sessionDrafts';
+import { clearSessionDraft, getSessionDraft, setSessionDraft, setPendingSync, setSessionRows, type DraftRow } from '../lib/sessionDrafts';
 import { firebaseApp } from '../firebase';
 
 type Kind = 'input_1' | 'input_2';
@@ -196,6 +196,9 @@ export default function SpreadsheetPage({ kind, rows, input2Rows = [], isLoading
 
       const savedRows = currentRows.filter(row => !currentDeleted.includes(row.id));
       baseRowsRef.current = savedRows;
+      // Immediately persist the acknowledged workbook snapshot in this tab.
+      // Route changes and refreshes can paint it without waiting for another read.
+      setSessionRows(kind, savedRows);
       // Preserve the exact snapshot acknowledged by Firebase while its realtime
       // listener catches up. This is distinct from edits made during the save.
       setPendingSync(kind, { rows: savedRows as DraftRow[], deletedIds: currentDeleted });
