@@ -15,19 +15,16 @@ Aplikasi menampilkan login **username dan password**, tetapi menggunakan Firebas
 
 `<username>@trackingdokumenpu.firebaseapp.com`
 
-Untuk akun yang diminta, buat user berikut melalui Authentication > Users > Add user:
+Buat user melalui Authentication > Users > Add user dengan alamat email internal sesuai username yang akan digunakan. Buat password yang unik dan kuat, lalu berikan secara aman kepada pengguna. Jangan menaruh password, akun produksi, atau kredensial pengguna di repository, README, screenshot, atau dokumentasi.
 
-- Email internal: `keudpu2026@trackingdokumenpu.firebaseapp.com`
-- Password: `keudpu2026`
+Pengguna masuk ke aplikasi dengan username (tanpa domain) dan password yang ditetapkan administrator. Tidak ada fitur sign-up publik.
 
-Pengguna tetap login di aplikasi dengan:
-- Username: `keudpu2026`
-- Password: `keudpu2026`
-
-Jangan membuat akun dengan email lain jika ingin login memakai username tersebut. Tidak ada fitur sign-up publik.
+**Penting:** jika akun produksi pernah menggunakan password yang tercantum pada versi dokumentasi sebelumnya, segera ubah password akun tersebut melalui Firebase Authentication. Menghapusnya dari file tidak membatalkan password yang sudah terekspos.
 
 ## 5. Firestore
 Build > Firestore Database. Jika database dibuat dalam Test Mode, rules bisa terbuka sementara. Sebelum memasukkan data nyata, buka Firestore > Rules, salin isi `firestore.rules`, lalu Publish.
+
+Pastikan rules yang dipublikasikan benar-benar sesuai dengan kebutuhan akses organisasi. Rules pada repository saat ini mengizinkan semua user Firebase yang berhasil login membaca dan menulis koleksi `input_1` dan `input_2`; untuk data keuangan, gunakan allowlist UID atau mekanisme role yang sesuai.
 
 ## 6. Jalankan lokal
 ```bash
@@ -37,4 +34,4 @@ npm run dev
 ```
 
 ## Catatan keamanan
-Rules pada starter ini mengizinkan semua akun Firebase Authentication yang berhasil login membaca/menulis data. Jika hanya admin yang boleh mengakses, buat custom claim admin atau allowlist UID dan ubah rules. Untuk penggunaan kantor, sebaiknya batasi user dengan allowlist UID.
+Jangan pernah menggunakan password contoh/default untuk akun produksi. Jangan commit file `.env.local` atau service-account private key. Firebase Web API key pada konfigurasi client bukan service-account secret, tetapi tetap gunakan Firebase Security Rules untuk melindungi data.
