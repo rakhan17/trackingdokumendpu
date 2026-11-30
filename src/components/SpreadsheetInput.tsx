@@ -232,12 +232,16 @@ export function SpreadsheetInput({ kind, rows, input2Rows=[], onRowsChange, onAc
 
       if(isOne&&updated.nomor_spm!==existing.nomor_spm){
         if(allowedKeyChange.current!==updated.nomor_spm){
+          // A pasted row may contain a value in the protected Nomor SPM
+          // column. Reject only that cell, not the entire row: dropping the
+          // whole row here caused multi-row Input 1 paste to silently vanish.
           const keyColumn=columns.findIndex(column=>column.key==='nomor_spm');
           workbookRef.current?.setCellValue(rowIndex,keyColumn,existing.nomor_spm||'');
-          toast.error('Nomor SPM di Input 1 hanya bisa dipilih melalui tombol Insert.');
-          return;
+          updated.nomor_spm=existing.nomor_spm||'';
+          toast.error('Nomor SPM di Input 1 hanya bisa dipilih melalui tombol Insert. Data baris lainnya tetap disimpan sebagai draft.');
+        } else {
+          allowedKeyChange.current=null;
         }
-        allowedKeyChange.current=null;
       }
       if(isOne&&updated.nomor_spm){
         const linked=input2Rows.find(option=>String(option.nomor_spm).trim()===String(updated.nomor_spm).trim());
