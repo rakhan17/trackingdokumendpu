@@ -2,6 +2,36 @@ import type { Input1Row, Input2Row } from '../types';
 
 export type DraftKind = 'input_1' | 'input_2';
 export type DraftRow = Input1Row | Input2Row;
+
+// A clean server snapshot is cached separately from the unsaved draft. This
+// lets a route remount/refresh paint the last complete workbook immediately.
+const rowsStorageKey = (kind: DraftKind) => `tracking-dpu:rows:${kind}`;
+const rowsMemory = new Map<DraftKind, DraftRow[]>();
+
+export function getSessionRows<T extends DraftRow>(kind: DraftKind): T[] | undefined {
+  const cached = rowsMemory.get(kind);
+  if (cached) return cached.map(row => ({ ...row })) as T[];
+  if (typeof window === 'undefined') return undefined;
+  try {
+    const raw = sessionStorage.getItem(rowsStorageKey(kind));
+    if (!raw) return undefined;
+    const parsed = JSON.parse(raw) as T[];
+    if (!Array.isArray(parsed)) return undefined;
+    rowsMemory.set(kind, parsed.map(row => ({ ...row })));
+    return parsed.map(row => ({ ...row }));
+  } catch {
+    return undefined;
+  }
+}
+
+export function setSessionRows<T extends DraftRow>(kind: DraftKind, rows: T[]): void {
+  const copy = rows.map(row => ({ ...row }));
+  rowsMemory.set(kind, copy);
+  if (typeof window !== 'undefined') {
+    try { sessionStorage.setItem(rowsStorageKey(kind), JSON.stringify(copy)); } catch { /* memory fallback */ }
+  }
+}
+
 export interface SessionDraft {
   rows: DraftRow[];
   deletedIds: string[];
@@ -50,7 +80,6 @@ export function clearSessionDraft(kind: DraftKind): void {
   }
 }
 
-
 export interface PendingSync {
   rows: DraftRow[];
   deletedIds: string[];
@@ -96,20 +125,11 @@ export function clearPendingSync(kind: DraftKind): void {
 
 function rowContent(row: DraftRow): string {
   const { updatedAt: _updatedAt, ...content } = row as DraftRow & { updatedAt?: unknown };
-  // Firestore snapshots and local drafts may enumerate object fields in
-  // different orders. Compare canonical keys so pending sync can settle.
   return JSON.stringify(Object.fromEntries(Object.entries(content).sort(([a], [b]) => a.localeCompare(b))));
 }
 
-/**
- * Keep a server-acknowledged save visible across route changes and refreshes
- * until a non-cache Firestore snapshot contains that exact saved state.
- */
-export function mergePendingSync<T extends DraftRow>(
-  kind: DraftKind,
-  serverRows: T[],
-  fromServer: boolean,
-): T[] {
+/** Preserve an acknowledged save until a server snapshot confirms it. */
+export function mergePendingSync<T extends DraftRow>(kind: DraftKind, serverRows: T[], fromServer: boolean): T[] {
   const pending = getPendingSync(kind);
   if (!pending) return serverRows;
   const serverById = new Map(serverRows.map(row => [row.id, row]));
@@ -122,7 +142,6 @@ export function mergePendingSync<T extends DraftRow>(
     clearPendingSync(kind);
     return serverRows;
   }
-
   const deleted = new Set(pending.deletedIds);
   const merged = new Map<string, T>();
   serverRows.forEach(row => { if (!deleted.has(row.id)) merged.set(row.id, row); });
