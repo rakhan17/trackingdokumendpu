@@ -8,6 +8,44 @@ type Kind = 'input_1' | 'input_2';
 type Row = Input1Row | Input2Row;
 const StableWorkbook = memo(Workbook);
 
+function parseAmountValue(raw: unknown): number | null {
+  if (typeof raw === 'number') return Number.isFinite(raw) ? raw : null;
+  let value = String(raw ?? '').replace(/\\u200B/g, '').trim();
+  if (!value) return null;
+  const negative = /^\\s*\\(.*\\)\\s*$/.test(value) || /^\\s*-/.test(value);
+  value = value.replace(/[^0-9.,]/g, '');
+  if (!value) return null;
+  const comma = value.lastIndexOf(',');
+  const dot = value.lastIndexOf('.');
+  if (comma >= 0 && dot >= 0) {
+    if (comma > dot) value = value.replace(/\\./g, '').replace(',', '.');
+    else value = value.replace(/,/g, '');
+  } else if (comma >= 0) {
+    const groups = value.split(',');
+    value = groups.length > 2 || groups[groups.length - 1].length === 3
+      ? value.replace(/,/g, '')
+      : value.replace(',', '.');
+  } else if (dot >= 0) {
+    const groups = value.split('.');
+    value = groups.length > 2 || groups[groups.length - 1].length === 3
+      ? value.replace(/\\./g, '')
+      : value;
+  }
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed)) return null;
+  return negative ? -Math.abs(parsed) : parsed;
+}
+
+function readSheetCell(cell: any): unknown {
+  if (cell == null) return undefined;
+  if (typeof cell !== 'object') return cell;
+  if (cell.v !== undefined && cell.v !== null) {
+    if (typeof cell.v === 'object') return cell.v.v ?? cell.v.m ?? cell.m ?? '';
+    return cell.v;
+  }
+  return cell.m ?? '';
+}
+
 export function SpreadsheetInput({ kind, rows, input2Rows=[], onRowsChange, onActiveRowChange }: {
   kind: Kind;
   rows: Row[];
@@ -54,7 +92,7 @@ export function SpreadsheetInput({ kind, rows, input2Rows=[], onRowsChange, onAc
     });
     const widths = isOne
       ? [33,348,112,102,348,112,102,348,112,102,73]
-      : [46,109,326,165,96,361,95,137,96];
+      : [109,326,165,96,361,95,137,96];
 
     if (isOne) {
       const fills:Record<string,string> = {
@@ -79,20 +117,19 @@ export function SpreadsheetInput({ kind, rows, input2Rows=[], onRowsChange, onAc
       const key=String(column.key);
       const raw=(row as any)[key];
       const isCurrency=currencyKeys.has(key);
-      const numeric=raw==null?null:Number(raw);
-      const value=raw==null?'':String(raw);
-      const display=isCurrency&&numeric!==null&&Number.isFinite(numeric)
+      const numeric = isCurrency ? parseAmountValue(raw) : null;
+      const value = raw == null ? '' : String(raw).replace(/\\u200B/g, '');
+      const safeText = value ? '\\u200B' + value : '';
+      const display = isCurrency && numeric !== null
         ? new Intl.NumberFormat('id-ID',{maximumFractionDigits:0}).format(numeric)
-        : value;
-      const isDocumentNumber=['nomor_spp','nomor_spm','nomor_sp2d'].includes(key);
+        : safeText;
       const isPrimaryKey=key==='nomor_spm';
       return {
         r:dataStart+index,c,
         v:{
-          v:isCurrency?(numeric!==null&&Number.isFinite(numeric)?numeric:''):value,
-          m:isCurrency?display:value,
-          ...(isDocumentNumber?{ct:{fa:'@',t:'s'}}:{}),
-          ...(isCurrency?{ct:{fa:'#,##0',t:'n'}}:{}),
+          v:isCurrency?(numeric ?? ''):safeText,
+          m:isCurrency?display:safeText,
+          ct:isCurrency?{fa:'#,##0',t:'n'}:{fa:'@',t:'s'},
           ...(isPrimaryKey?{bg:'#FCE7F9',fc:'#581C87'}:{}),
         },
       };
@@ -101,7 +138,7 @@ export function SpreadsheetInput({ kind, rows, input2Rows=[], onRowsChange, onAc
 
     const formattedRows=Math.max(100,renderRows.length+30);
     const textColumns=columns.map((column,index) =>
-      ['nomor_spp','nomor_spm','nomor_sp2d'].includes(String(column.key))?index:-1
+      currencyKeys.has(String(column.key)) ? -1 : index
     ).filter(index=>index>=0);
     const occupied=new Set(dataCells.map(cell=>String(cell.r)+'|'+String(cell.c)));
     for(let r=dataStart;r<dataStart+formattedRows;r++) {
@@ -224,8 +261,8 @@ export function SpreadsheetInput({ kind, rows, input2Rows=[], onRowsChange, onAc
       const values=columns.map((column,c)=>{
         const cell=line[c];
         if(cell==null)return (existing as any)?.[String(column.key)]??'';
-        if(typeof cell==='object')return cell.v!==undefined&&cell.v!==null?cell.v:(cell.m??'');
-        return cell;
+        const extracted = readSheetCell(cell);
+        return typeof extracted === 'string' ? extracted.replace(/\\u200B/g, '') : extracted;
       });
       const hasContent=values.some(value=>String(value??'').trim()!=='');
       if(!existing){
@@ -240,7 +277,7 @@ export function SpreadsheetInput({ kind, rows, input2Rows=[], onRowsChange, onAc
       columns.forEach((column,c)=>{
         const key=String(column.key);
         const raw=values[c];
-        if(['nilai_spp','nilai_spm','nilai_sp2d','nilai_bruto'].includes(key)) updated[key]=parseAmount(raw);
+        if(['nilai_spp','nilai_spm','nilai_sp2d','nilai_bruto'].includes(key)) updated[key]=parseAmountValue(raw);
         else updated[key]=String(raw??'');
       });
 
