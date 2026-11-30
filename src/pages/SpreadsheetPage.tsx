@@ -13,7 +13,7 @@ type Row = Input1Row | Input2Row;
 
 function comparable(row: Row): string {
   const { updatedAt: _updatedAt, ...content } = row as Row & { updatedAt?: unknown };
-  return JSON.stringify(content);
+  return JSON.stringify(Object.fromEntries(Object.entries(content).sort(([a], [b]) => a.localeCompare(b))));
 }
 
 export default function SpreadsheetPage({ kind, rows, input2Rows = [] }: { kind: Kind; rows: Row[]; input2Rows?: Input2Row[] }) {
@@ -162,19 +162,28 @@ export default function SpreadsheetPage({ kind, rows, input2Rows = [] }: { kind:
     if (saving) return;
     const currentRows = draftRowsRef.current;
     const currentDeleted = deletedIdsRef.current;
-    // Always write the complete draft when dirty. The dataset is small, and
-    // this avoids losing edits when the spreadsheet emits sparse/normalized
-    // values that make a row-level diff incorrectly look unchanged.
-    const rowsToSave = dirtyRef.current ? currentRows : [];
+    // Send only rows that are new or differ from the last Firestore snapshot.
+    // This keeps upload work proportional to edits instead of the whole sheet.
+    const baseById = new Map(baseRowsRef.current.map(row => [row.id, row]));
+    const rowsToSave = dirtyRef.current
+      ? currentRows.filter(row => {
+          const base = baseById.get(row.id);
+          return !base || comparable(row) !== comparable(base);
+        })
+      : [];
     const total = rowsToSave.length + currentDeleted.length;
 
     if (total === 0) {
-      if (!dirtyRef.current) {
-        toast.info('Tidak ada perubahan untuk disimpan.');
-      } else {
-        toast.error('Draft masih ada, tetapi belum ada baris yang bisa dikirim. Draft tidak dihapus.');
-        setSessionDraft(kind, { rows: currentRows as DraftRow[], deletedIds: currentDeleted, dirty: true });
-      }
+      // A user may edit a cell and then restore its original value. Clear that
+      // no-op draft rather than leaving the workspace stuck in "unsaved".
+      draftRowsRef.current = baseRowsRef.current;
+      setDraftRows(baseRowsRef.current);
+      deletedIdsRef.current = [];
+      dirtyRef.current = false;
+      setDeletedIds([]);
+      setDirty(false);
+      clearSessionDraft(kind);
+      toast.info('Tidak ada perubahan untuk disimpan.');
       return;
     }
 
@@ -197,8 +206,10 @@ export default function SpreadsheetPage({ kind, rows, input2Rows = [] }: { kind:
       // and silently discarding edits made while the batch was in flight.
       const latestRows = draftRowsRef.current;
       const latestDeleted = deletedIdsRef.current;
-      const changedDuringSave = JSON.stringify(latestRows) !== JSON.stringify(currentRows)
-        || JSON.stringify(latestDeleted) !== JSON.stringify(currentDeleted);
+      const savedContentById = new Map(currentRows.map(row => [row.id, comparable(row)]));
+      const changedDuringSave = latestRows.length !== currentRows.length
+        || latestRows.some(row => savedContentById.get(row.id) !== comparable(row))
+        || JSON.stringify([...latestDeleted].sort()) !== JSON.stringify([...currentDeleted].sort());
       if (changedDuringSave) {
         dirtyRef.current = true;
         setDirty(true);
