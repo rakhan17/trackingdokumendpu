@@ -292,6 +292,8 @@ export default function SpreadsheetPage({ kind, rows, input2Rows = [], isLoading
       <button className="primary-button save-button" onClick={() => void saveDraft()} disabled={saving}><Save size={15}/>{saving ? 'Menyimpan...' : 'Simpan · ⌘/Ctrl + S'}</button>
     </div>
     {saving && <div className="upload-progress"><span style={{ width: progress + '%' }}/></div>}
-    <div className="sheet-grid-frame"><SpreadsheetInput kind={kind} rows={draftRows} input2Rows={input2Rows} onRowsChange={next => commitDraft(next, deletedIdsRef.current)} onActiveRowChange={handleActiveSpmCell}/></div>
+    {isLoading
+      ? <div className="sheet-grid-frame sheet-loading-placeholder" aria-hidden="true"/>
+      : <div className="sheet-grid-frame"><SpreadsheetInput kind={kind} rows={draftRows} input2Rows={input2Rows} onRowsChange={next => commitDraft(next, deletedIdsRef.current)} onActiveRowChange={handleActiveSpmCell}/></div>}
   </section>;
 }
