@@ -94,9 +94,11 @@ export function SpreadsheetInput({ kind, rows, input2Rows=[], onRowsChange, onAc
     const headerStyle = (bg:string, font='Tahoma', size=9) => ({
       bg, fc:'#111111', bl:1, fs:size, ff:font, ht:0, vt:0, tb:2,
     });
+    // Input 2 preserves the original Excel layout, including its No. column.
+    // Keep widths aligned to the same nine fields so paste never shifts visually.
     const widths = isOne
       ? [33,348,112,102,348,112,102,348,112,102,73]
-      : [109,326,165,96,361,95,137,96];
+      : [55,109,326,165,220,300,137,150,96];
 
     if (isOne) {
       const fills:Record<string,string> = {
