@@ -124,7 +124,7 @@ export function SpreadsheetInput({ kind, rows, input2Rows=[], onRowsChange, onAc
       const value = raw == null ? '' : String(raw).replace(/\u200B/g, '');
       const safeText = value ? '\u200B' + value : '';
       const display = isCurrency && numeric !== null
-        ? new Intl.NumberFormat('id-ID',{maximumFractionDigits:0}).format(numeric)
+        ? new Intl.NumberFormat('id-ID',{maximumFractionDigits:2}).format(numeric)
         : safeText;
       const isPrimaryKey=key==='nomor_spm';
       return {
@@ -132,7 +132,7 @@ export function SpreadsheetInput({ kind, rows, input2Rows=[], onRowsChange, onAc
         v:{
           v:isCurrency?(numeric ?? ''):safeText,
           m:isCurrency?display:safeText,
-          ct:isCurrency?{fa:'#,##0',t:'n'}:{fa:'@',t:'s'},
+          ct:isCurrency?{fa:'#,##0.##',t:'n'}:{fa:'@',t:'s'},
           ...(isPrimaryKey?{bg:'#FCE7F9',fc:'#581C87'}:{}),
         },
       };
