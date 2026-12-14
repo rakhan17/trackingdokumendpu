@@ -80,8 +80,8 @@ export default function SpreadsheetPage({ kind, rows, input2Rows = [], isLoading
   // Only actual non-empty primary-key values from Input 2 are insertable.
   // Trim whitespace and deduplicate by the key itself, not by display row.
   const spmMatches = Array.from(new Map(input2Rows
-    .map(row => ({ row, key: String(row.nomor_spm ?? '').trim() }))
-    .filter(item => item.key.length > 0 && item.key.toLowerCase().includes(spmSearch.trim().toLowerCase()))
+    .map(row => ({ row, key: String(row.nomor_spm ?? '').trim().replace(/\s+/g, ' ').toUpperCase() }))
+    .filter(item => item.key.length > 0 && item.key.includes(spmSearch.trim().replace(/\s+/g, ' ').toUpperCase()))
     .map(item => [item.key, item.row])).values());
 
   const handleActiveSpmCell = useCallback((id: string, insertValue?: ((value: string) => void), isKeyCell = false) => {
