@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Search, Printer, Download, Filter } from 'lucide-react';
 import type { Input1Row, Input2Row } from '../types';
+import { normalizeSpm } from '../lib/mergeRows';
 
 type MergedRow = {
   input1: Input1Row;
@@ -14,7 +15,6 @@ type MergedRow = {
 const numberFormat = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0 });
 const amount = (value: number | null | undefined) =>
   value == null || !Number.isFinite(Number(value)) ? '' : numberFormat.format(Number(value));
-const normalizeSpm = (value: unknown) => String(value ?? '').trim().replace(/\s+/g, ' ').toUpperCase();
 
 export default function OutputPage({ input1, input2 }: { input1: Input1Row[]; input2: Input2Row[] }) {
   const [query, setQuery] = useState('');
