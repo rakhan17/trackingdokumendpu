@@ -2,6 +2,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Workbook, type WorkbookInstance } from '@fortune-sheet/react';
 import '@fortune-sheet/react/dist/index.css';
 import { createRowId } from '../lib/firestoreService';
+import { normalizeSpm } from '../lib/mergeRows';
 import { INPUT1_COLUMNS, INPUT2_COLUMNS, type Input1Row, type Input2Row } from '../types';
 
 type Kind = 'input_1' | 'input_2';
@@ -34,10 +35,6 @@ function parseAmountValue(raw: unknown): number | null {
   const parsed = Number(value);
   if (!Number.isFinite(parsed)) return null;
   return negative ? -Math.abs(parsed) : parsed;
-}
-
-function normalizeSpmKey(value: unknown): string {
-  return String(value ?? '').trim().replace(/\s+/g, ' ').toUpperCase();
 }
 
 function readSheetCell(cell: any): unknown {
@@ -278,9 +275,9 @@ export function SpreadsheetInput({ kind, rows, input2Rows=[], onRowsChange, onAc
       });
 
       if(isOne){
-        const spm=normalizeSpmKey(updated.nomor_spm);
-        const previousSpm=normalizeSpmKey((existing as Input1Row).nomor_spm);
-        const linked=spm?input2Rows.find(option=>normalizeSpmKey(option.nomor_spm)===spm):undefined;
+        const spm=normalizeSpm(updated.nomor_spm);
+        const previousSpm=normalizeSpm((existing as Input1Row).nomor_spm);
+        const linked=spm?input2Rows.find(option=>normalizeSpm(option.nomor_spm)===spm):undefined;
         if(linked){
           updated.tanggal_spm=linked.tanggal_spm??'';
           updated.nilai_spm=linked.nilai_bruto??null;
