@@ -7,6 +7,7 @@ import { INPUT1_COLUMNS, INPUT2_COLUMNS } from '../types';
 import { createRowId, saveChangesBatch } from '../lib/firestoreService';
 import { clearSessionDraft, getSessionDraft, setSessionDraft, setPendingSync, setSessionRows, type DraftRow } from '../lib/sessionDrafts';
 import { firebaseApp } from '../firebase';
+import { normalizeSpm } from '../lib/mergeRows';
 
 type Kind = 'input_1' | 'input_2';
 type Row = Input1Row | Input2Row;
@@ -80,8 +81,8 @@ export default function SpreadsheetPage({ kind, rows, input2Rows = [], isLoading
   // Only actual non-empty primary-key values from Input 2 are insertable.
   // Trim whitespace and deduplicate by the key itself, not by display row.
   const spmMatches = Array.from(new Map(input2Rows
-    .map(row => ({ row, key: String(row.nomor_spm ?? '').trim().replace(/\s+/g, ' ').toUpperCase() }))
-    .filter(item => item.key.length > 0 && item.key.includes(spmSearch.trim().replace(/\s+/g, ' ').toUpperCase()))
+    .map(row => ({ row, key: normalizeSpm(row.nomor_spm) }))
+    .filter(item => item.key.length > 0 && item.key.includes(normalizeSpm(spmSearch)))
     .map(item => [item.key, item.row])).values());
 
   const handleActiveSpmCell = useCallback((id: string, insertValue?: ((value: string) => void), isKeyCell = false) => {
