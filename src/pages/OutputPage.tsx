@@ -12,7 +12,7 @@ type MergedRow = {
   nilai_spm: number | null;
   bulan: string;
 };
-const numberFormat = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0 });
+const numberFormat = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 2 });
 const amount = (value: number | null | undefined) =>
   value == null || !Number.isFinite(Number(value)) ? '' : numberFormat.format(Number(value));
 
