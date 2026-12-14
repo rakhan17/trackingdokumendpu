@@ -23,18 +23,11 @@ export function subscribeRows<T extends Row>(name: 'input_1' | 'input_2', onRows
     onRows(sortedRows);
   }, error => onError?.(error));
 }
-function mergeSafeRowData(name: 'input_1' | 'input_2', data: Record<string, unknown>): Record<string, unknown> {
-  // Empty spreadsheet cells must not erase document numbers already stored in
-  // Firestore. This is especially important when a sparse FortuneSheet update
-  // temporarily represents an untouched cell as an empty string.
-  const protectedFields = name === 'input_1'
-    ? ['nomor_spp', 'nomor_sp2d', 'nomor_spm']
-    : ['nomor_spm'];
-  const safe = { ...data };
-  for (const field of protectedFields) {
-    if (safe[field] === '') delete safe[field];
-  }
-  return safe;
+function mergeSafeRowData(_name: 'input_1' | 'input_2', data: Record<string, unknown>): Record<string, unknown> {
+  // SpreadsheetPage saves complete row snapshots, not sparse cell patches.
+  // An empty string is therefore an intentional user edit and must be
+  // persisted, including when clearing document-number fields.
+  return { ...data };
 }
 
 export async function saveRow(name: 'input_1' | 'input_2', row: Row): Promise<void> {
